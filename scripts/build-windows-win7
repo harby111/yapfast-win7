@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+
+# Experimental Windows 7 x64 build. The win7 target has no prebuilt Rust
+# standard library, so build it from rust-src with nightly Cargo.
+target=x86_64-win7-windows-msvc
+toolchain="${YAPFAST_RUST_TOOLCHAIN:-nightly}"
+export RUSTUP_TOOLCHAIN="$toolchain"
+export YAPFAST_WINDOWS_ARCH=x64
+export YAPFAST_RELEASE=1
+export CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-2}"
+
+rustc --version --verbose
+rustup component add rust-src
+source scripts/release-env "$target"
+
+cargo build \
+  -Z build-std=std,panic_unwind \
+  --locked \
+  --release \
+  --target "$target" \
+  --no-default-features \
+  --features desktop,discord
+
+output="$PWD/target/dist/win7"
+mkdir -p "$output"
+cp "target/$target/release/yapfast.exe" "$output/yapfast.exe"
+echo "Windows 7 candidate: $output/yapfast.exe"
