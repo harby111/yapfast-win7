@@ -47,7 +47,7 @@ jobs:
 
       - name: Build the Windows 7 x64 executable
         run: |
-          nix develop path:./nix#windows --command scripts/build-windows-win7
+          nix develop path:./nix#windows --command bash scripts/build-windows-win7
 
       - name: Upload experimental executable
         uses: actions/upload-artifact@v7
