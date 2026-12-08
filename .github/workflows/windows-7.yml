@@ -1,0 +1,58 @@
+# Experimental build for the Tier 3 Rust target whose Windows baseline is Windows 7.
+# The artifact is a first compile candidate, not yet a verified Windows 7 release.
+name: Windows 7 compatibility
+
+on:
+  push:
+    branches:
+      - win7-compat
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-7-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-26.04
+    env:
+      CARGO_BUILD_JOBS: 2
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
+        with:
+          github_access_token: ${{ github.token }}
+
+      - name: Cache Cargo and Windows SDK downloads
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cache/cargo-xwin
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+          key: win7-cargo-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml', 'nix/flake.lock') }}
+          restore-keys: |
+            win7-cargo-
+
+      - name: Install nightly Rust standard-library source
+        run: |
+          nix develop path:./nix#windows --command rustup toolchain install nightly --profile minimal --component rust-src
+
+      - name: Build the Windows 7 x64 executable
+        run: |
+          nix develop path:./nix#windows --command scripts/build-windows-win7
+
+      - name: Upload experimental executable
+        uses: actions/upload-artifact@v7
+        with:
+          name: yapfast-win7-x64-experimental
+          path: target/dist/win7/yapfast.exe
+          if-no-files-found: error
+          compression-level: 0
