@@ -111,7 +111,7 @@ pub fn full_speed(on: bool) {
             GetCurrentProcess, PROCESS_POWER_THROTTLING_CURRENT_VERSION,
             PROCESS_POWER_THROTTLING_EXECUTION_SPEED,
             PROCESS_POWER_THROTTLING_IGNORE_TIMER_RESOLUTION, PROCESS_POWER_THROTTLING_STATE,
-            ProcessPowerThrottling, SetProcessInformation,
+            PROCESS_INFORMATION_CLASS, ProcessPowerThrottling,
         },
     };
     let state = PROCESS_POWER_THROTTLING_STATE {
