@@ -42,13 +42,14 @@ use windows::{
             Com::{
                 CLSCTX_ALL, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx, CoUninitialize,
             },
+            LibraryLoader::{GetModuleHandleW, GetProcAddress},
             Threading::{
                 AvRevertMmThreadCharacteristics, AvSetMmThreadCharacteristicsW, CreateEventW,
                 WaitForSingleObject,
             },
         },
     },
-    core::{HSTRING, w},
+    core::{HSTRING, s, w},
 };
 
 use super::Format;
@@ -126,18 +127,44 @@ pub fn full_speed(on: bool) {
         },
         StateMask: 0,
     };
-    // SAFETY: the current process's pseudo handle, and a state of the size
-    // given, which outlives the call.
-    let set = unsafe {
-        SetProcessInformation(
-            GetCurrentProcess(),
-            ProcessPowerThrottling,
-            std::ptr::from_ref(&state).cast(),
-            size_of::<PROCESS_POWER_THROTTLING_STATE>() as u32,
-        )
+    // Windows 7 does not export SetProcessInformation. Resolve it at
+    // runtime so the executable can start there; the 1 ms timer below still
+    // works even when the process power-throttling controls are unavailable.
+    let set_process_information = unsafe {
+        GetModuleHandleW(w!("kernel32.dll"))
+            .ok()
+            .and_then(|kernel32| GetProcAddress(kernel32, s!("SetProcessInformation")))
     };
-    if let Err(error) = set {
-        tracing::debug!(%error, "Windows keeps its power throttling for Yapfast");
+    if let Some(set_process_information) = set_process_information {
+        // SAFETY: GetProcAddress found this exact Win32 export. Its ABI and
+        // parameter layout match HANDLE, PROCESS_INFORMATION_CLASS, a state
+        // pointer, and a u32 size; BOOL is a 32-bit integer.
+        let set_process_information: unsafe extern "system" fn(
+            HANDLE,
+            PROCESS_INFORMATION_CLASS,
+            *const std::ffi::c_void,
+            u32,
+        ) -> i32 = unsafe { std::mem::transmute(set_process_information) };
+        // SAFETY: the current process's pseudo handle, and a state of the size
+        // given, which outlives the call.
+        let succeeded = unsafe {
+            set_process_information(
+                GetCurrentProcess(),
+                ProcessPowerThrottling,
+                std::ptr::from_ref(&state).cast(),
+                size_of::<PROCESS_POWER_THROTTLING_STATE>() as u32,
+            )
+        };
+        if succeeded == 0 {
+            tracing::debug!(
+                error = %std::io::Error::last_os_error(),
+                "Windows keeps its power throttling for Yapfast"
+            );
+        }
+    } else {
+        tracing::debug!(
+            "SetProcessInformation is unavailable; skipping process power-throttling controls"
+        );
     }
     // SAFETY: plain calls, each timeBeginPeriod balanced by a timeEndPeriod.
     unsafe {
