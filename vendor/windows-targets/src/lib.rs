@@ -18,6 +18,9 @@ macro_rules! link {
 }
 
 /// Defines an external function to import.
+#[cfg(all(windows_raw_dylib, not(target_arch = "x86")))]
+#[macro_export]
+macro_rules! link {
     (
         "api-ms-win-shcore-scaling-l1-1-1.dll" $abi:literal
         $($link_name:literal)?
@@ -61,9 +64,6 @@ macro_rules! link {
             result
         }
     );
-#[cfg(all(windows_raw_dylib, not(target_arch = "x86")))]
-#[macro_export]
-macro_rules! link {
     ($library:literal $abi:literal $($link_name:literal)? $(#[$doc:meta])? fn $($function:tt)*) => (
         #[link(name = $library, kind = "raw-dylib", modifiers = "+verbatim")]
         extern "C" {
@@ -74,6 +74,9 @@ macro_rules! link {
 }
 
 /// Defines an external function to import.
+#[cfg(all(windows, not(windows_raw_dylib)))]
+#[macro_export]
+macro_rules! link {
     (
         "api-ms-win-shcore-scaling-l1-1-1.dll" $abi:literal
         $($link_name:literal)?
@@ -117,9 +120,6 @@ macro_rules! link {
             result
         }
     );
-#[cfg(all(windows, not(windows_raw_dylib)))]
-#[macro_export]
-macro_rules! link {
     ($library:literal $abi:literal $($link_name:literal)? $(#[$doc:meta])? fn $($function:tt)*) => (
         #[link(name = "windows.0.52.0")]
         extern $abi {
