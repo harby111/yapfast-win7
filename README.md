@@ -279,7 +279,7 @@ Don't want to take my word for it? Fair, the code's all right here.
 
 ## Get started
 
-### Windows 7 x64 (experimental compatibility build)
+### Windows 7 x64
 
 This fork adds a separate **Windows 7 x64** build. The current Yapfast 0.5.0
 package (GitHub Actions build **#41**) has been tested on Windows 7 x64 and
