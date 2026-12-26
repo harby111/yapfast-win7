@@ -10,7 +10,7 @@ use yapfast_core::chat::Alert;
 #[derive(Clone, Copy)]
 pub struct Style {
     /// Say what the message says, rather than only who wrote.
-    #[cfg_attr(not(any(target_os = "linux", all(windows, not(feature = "win7-compat")))), allow(dead_code))]
+    #[cfg_attr(not(any(target_os = "linux", all(windows, feature = "windows-toast", not(feature = "win7-compat")))), allow(dead_code))]
     pub text: bool,
 }
 
@@ -21,7 +21,7 @@ pub type Opened = std::sync::Arc<dyn Fn(String) + Send + Sync>;
 /// Shows notifications from a thread of its own, so a slow notification service never
 /// holds up the window.
 pub struct Notifier {
-    #[cfg(any(target_os = "linux", all(windows, not(feature = "win7-compat"))))]
+    #[cfg(any(target_os = "linux", all(windows, feature = "windows-toast", not(feature = "win7-compat"))))]
     requests: std::sync::mpsc::Sender<(Alert, Style)>,
 }
 
@@ -30,7 +30,7 @@ impl Notifier {
     /// notification someone clicked. Windows keeps the pictures a notification
     /// shows under `root`.
     pub fn start(opened: Opened, root: &Path) -> Self {
-        #[cfg(any(target_os = "linux", all(windows, not(feature = "win7-compat"))))]
+        #[cfg(any(target_os = "linux", all(windows, feature = "windows-toast", not(feature = "win7-compat"))))]
         {
             let (requests, alerts) = std::sync::mpsc::channel();
             #[cfg(target_os = "linux")]
@@ -42,7 +42,7 @@ impl Notifier {
                 .spawn(move || {
                     #[cfg(target_os = "linux")]
                     linux::run(alerts, opened);
-                    #[cfg(all(windows, not(feature = "win7-compat")))]
+                    #[cfg(all(windows, feature = "windows-toast", not(feature = "win7-compat")))]
                     windows::run(alerts, opened, &root);
                 });
             if let Err(error) = started {
@@ -50,7 +50,7 @@ impl Notifier {
             }
             Self { requests }
         }
-        #[cfg(not(any(target_os = "linux", all(windows, not(feature = "win7-compat")))))]
+        #[cfg(not(any(target_os = "linux", all(windows, feature = "windows-toast", not(feature = "win7-compat")))))]
         {
             let _ = (opened, root);
             Self {}
@@ -58,16 +58,16 @@ impl Notifier {
     }
 
     pub fn show(&self, alert: Alert, style: Style) {
-        #[cfg(any(target_os = "linux", all(windows, not(feature = "win7-compat"))))]
+        #[cfg(any(target_os = "linux", all(windows, feature = "windows-toast", not(feature = "win7-compat"))))]
         let _ = self.requests.send((alert, style));
-        #[cfg(not(any(target_os = "linux", all(windows, not(feature = "win7-compat")))))]
+        #[cfg(not(any(target_os = "linux", all(windows, feature = "windows-toast", not(feature = "win7-compat")))))]
         let _ = (alert, style);
     }
 }
 
 /// The body of a notification: the message, or for privacy only that there is one.
 /// A call's says only that it's ringing.
-#[cfg_attr(not(any(target_os = "linux", all(windows, not(feature = "win7-compat")))), allow(dead_code))]
+#[cfg_attr(not(any(target_os = "linux", all(windows, feature = "windows-toast", not(feature = "win7-compat")))), allow(dead_code))]
 fn body(alert: &Alert, style: Style) -> String {
     if style.text || alert.call {
         alert.body.clone()
@@ -233,11 +233,11 @@ mod linux {
 
 /// How many toasts a click still reaches Yapfast from: the notification center keeps
 /// as many of an app's.
-#[cfg(all(windows, not(feature = "win7-compat")))]
+#[cfg(all(windows, feature = "windows-toast", not(feature = "win7-compat")))]
 const KEPT: usize = 20;
 
 /// The 256-pixel picture in Yapfast's icon file, which is stored as a PNG.
-#[cfg(any(all(windows, not(feature = "win7-compat")), test))]
+#[cfg(any(all(windows, feature = "windows-toast", not(feature = "win7-compat")), test))]
 fn icon_png() -> Option<&'static [u8]> {
     const ICON: &[u8] = include_bytes!("../assets/icons/app/yapfast.ico");
     let count = u16::from_le_bytes(ICON.get(4..6)?.try_into().ok()?);
@@ -254,7 +254,7 @@ fn icon_png() -> Option<&'static [u8]> {
 }
 
 /// A Windows path as a `file:` URI, which a toast takes its pictures by.
-#[cfg(any(all(windows, not(feature = "win7-compat")), test))]
+#[cfg(any(all(windows, feature = "windows-toast", not(feature = "win7-compat")), test))]
 fn file_uri(path: &str) -> String {
     use std::fmt::Write as _;
 
@@ -274,7 +274,7 @@ fn file_uri(path: &str) -> String {
 }
 
 /// Text for a toast's XML, without the control characters XML can't hold.
-#[cfg(any(all(windows, not(feature = "win7-compat")), test))]
+#[cfg(any(all(windows, feature = "windows-toast", not(feature = "win7-compat")), test))]
 fn xml_text(text: &str) -> String {
     let mut escaped = String::with_capacity(text.len());
     for c in text.chars() {
@@ -291,7 +291,7 @@ fn xml_text(text: &str) -> String {
     escaped
 }
 
-#[cfg(all(windows, not(feature = "win7-compat")))]
+#[cfg(all(windows, feature = "windows-toast", not(feature = "win7-compat")))]
 mod windows {
     use std::{collections::VecDeque, path::Path, sync::mpsc::Receiver};
 
