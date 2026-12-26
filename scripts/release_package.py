@@ -67,21 +67,31 @@ def check_windows_executable(executable, arch):
         imports = subprocess.check_output(
             [objdump, "-p", str(executable)], text=True, timeout=30
         )
-        incompatible = []
+        imports_by_dll = {}
+        current_dll = None
         for line in imports.splitlines():
             if line.strip().lower().startswith("dll name:"):
-                dll = line.split(":", 1)[1].strip().lower()
-                if (
-                    dll in {"combase.dll", "shcore.dll"}
-                    or dll.startswith("api-ms-win-shcore-scaling-")
-                    or dll.startswith("api-ms-win-core-winrt-")
-                ):
-                    incompatible.append(dll)
+                current_dll = line.split(":", 1)[1].strip().lower()
+                imports_by_dll.setdefault(current_dll, [])
+            elif current_dll and line.strip():
+                imports_by_dll[current_dll].append(line.strip())
+        incompatible = {
+            dll: symbols
+            for dll, symbols in imports_by_dll.items()
+            if (
+                dll in {"combase.dll", "shcore.dll"}
+                or dll.startswith("api-ms-win-shcore-scaling-")
+                or dll.startswith("api-ms-win-core-winrt-")
+            )
+        }
         if incompatible:
-            names = ", ".join(sorted(set(incompatible)))
+            details = "; ".join(
+                f"{dll}: {', '.join(symbols[:20])}"
+                for dll, symbols in sorted(incompatible.items())
+            )
             raise SystemExit(
                 "Windows 7 import audit failed; executable still imports "
-                f"Windows 8+ DLLs: {names}"
+                f"Windows 8+ DLLs: {details}"
             )
 
 
