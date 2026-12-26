@@ -13,7 +13,8 @@ macro_rules! link {
         $crate::link!("ole32.dll" "system" fn CoTaskMemFree($pv : *const core::ffi::c_void));
     );
     // All shcore scaling APIs in windows-sys 0.61 return HRESULT. Resolve them
-    // at runtime: Windows 7 does not provide the API-set import library.
+    // at runtime with raw kernel32 imports so this macro also works when expanded
+    // inside windows-core, where LoadLibraryA has a different Result-based wrapper.
     (
         "api-ms-win-shcore-scaling-l1-1-1.dll" $abi:literal
         fn $function:ident($($arg:ident : $arg_type:ty),* $(,)?) -> $ret:ty
@@ -22,25 +23,31 @@ macro_rules! link {
         pub unsafe extern $abi fn $function(
             $($arg: $arg_type),*
         ) -> $ret {
-            let module = unsafe {
-                crate::Win32::System::LibraryLoader::LoadLibraryA(
-                    b"shcore.dll\0".as_ptr()
-                )
-            };
+            #[link(name = "kernel32.dll", kind = "raw-dylib", modifiers = "+verbatim")]
+            extern "system" {
+                #[link_name = "LoadLibraryA"]
+                fn __yapfast_load_library(name: *const u8) -> *mut core::ffi::c_void;
+                #[link_name = "GetProcAddress"]
+                fn __yapfast_get_proc_address(
+                    module: *mut core::ffi::c_void,
+                    name: *const u8,
+                ) -> Option<unsafe extern "system" fn() -> isize>;
+                #[link_name = "FreeLibrary"]
+                fn __yapfast_free_library(module: *mut core::ffi::c_void) -> i32;
+            }
+
+            let module = unsafe { __yapfast_load_library(b"shcore.dll\0".as_ptr()) };
             if module.is_null() {
-                return 0x80004001u32 as $ret;
+                let error: i32 = 0x80004001u32 as i32;
+                return unsafe { core::mem::transmute_copy(&error) };
             }
             let symbol_name = concat!(stringify!($function), "\0");
             let Some(address) = (unsafe {
-                crate::Win32::System::LibraryLoader::GetProcAddress(
-                    module,
-                    symbol_name.as_ptr()
-                )
+                __yapfast_get_proc_address(module, symbol_name.as_ptr())
             }) else {
-                unsafe {
-                    crate::Win32::Foundation::FreeLibrary(module);
-                }
-                return 0x80004001u32 as $ret;
+                unsafe { __yapfast_free_library(module); }
+                let error: i32 = 0x80004001u32 as i32;
+                return unsafe { core::mem::transmute_copy(&error) };
             };
             let function: unsafe extern $abi fn(
                 $($arg_type),*
@@ -48,9 +55,7 @@ macro_rules! link {
                 core::mem::transmute(address)
             };
             let result = unsafe { function($($arg),*) };
-            unsafe {
-                crate::Win32::Foundation::FreeLibrary(module);
-            }
+            unsafe { __yapfast_free_library(module); }
             result
         }
     );
