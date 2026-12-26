@@ -311,7 +311,7 @@ def main():
             compatibility_note = (
                 f"Keep {shim_name} in the same folder as yapfast.exe. "
                 "It provides the optional monitor-scaling entry points missing "
-                "from Windows 7 and returns a safe fallback result.\\n\\n"
+                "from Windows 7 and returns a safe fallback result.\n\n"
             )
         # The source snapshot goes beside the packages, on the release page,
         # rather than into every install; SOURCE.txt says where.
@@ -364,7 +364,7 @@ def main():
             + first_steps
             + "No Rust, Visual Studio, or separate app installation is required.\n"
             + compatibility_note
-            "Yapfast writes diagnostics to yapfast.log in its data folder,\n"
+            + "Yapfast writes diagnostics to yapfast.log in its data folder,\n"
             "%LOCALAPPDATA%\\Yapfast\\Yapfast\\data, or to the console run-yapfast.cmd opens.\n"
             "Windows stores session secrets in Credential Manager and app data\n"
             "under your Windows user profile. Keep the first verified session.\n\n"
