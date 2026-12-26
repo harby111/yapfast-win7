@@ -263,6 +263,9 @@ def main():
                 f"run scripts/build-windows {args.flavour}"
             )
     # Only the packages this flavour's features build.
+    build_features = list(flavour["features"])
+    if "win7" in target:
+        build_features.extend(["--features", "win7-compat"])
     metadata = json.loads(
         subprocess.check_output(
             [
@@ -273,7 +276,7 @@ def main():
                 "1",
                 "--filter-platform",
                 target,
-                *flavour["features"],
+                *build_features,
             ],
             cwd=ROOT,
             timeout=30,
@@ -339,7 +342,7 @@ def main():
             "--renderer gpu picks one for one start.\n\n"
         )
         (package / "README.txt").write_text(
-            f"Yapfast{edition} for {("Windows 7 or later" if "win7" in target else "Windows 10/11")} ({arch})\n\n"
+            f"Yapfast{edition} for {('Windows 7 or later' if 'win7' in target else 'Windows 10/11')} ({arch})\n\n"
             "1. Extract the entire ZIP to a folder.\n"
             "2. Double-click yapfast.exe.\n"
             + first_steps
@@ -375,7 +378,7 @@ def main():
             "version": version,
             "flavour": args.flavour,
             "target": target,
-            "cargo_features": " ".join(flavour["features"]) or "default",
+            "cargo_features": " ".join(build_features) or "default",
             "rustc": subprocess.check_output(["rustc", "--version"], text=True, timeout=10).strip(),
             "cargo_xwin": subprocess.check_output(
                 ["cargo", "xwin", "--version"], text=True, timeout=10
