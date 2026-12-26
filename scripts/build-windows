@@ -25,10 +25,9 @@ source scripts/release-env "$target"
 export YAPFAST_RELEASE=1
 if [[ $win7 == 1 ]]; then
   # Rust’s Win7 target is Tier 3 and has no prebuilt standard library.
-  # Build std from the pinned toolchain sources for the Win7 baseline.
-  rustup component add rust-src
-  export RUSTC_BOOTSTRAP=1
-  cargo build --locked -Z build-std=std,panic_abort --release --target "$target" "${features[@]}"
+  # Use nightly only for build-std; the ordinary project toolchain stays pinned.
+  rustup toolchain install nightly-2026-12-25 --profile minimal --component rust-src
+  cargo +nightly-2026-12-25 build --locked -Z build-std=std,panic_abort --release --target "$target" "${features[@]}"
   python3 scripts/package-windows.py --flavour "$flavour" --no-installer --output "$PWD/target/dist/win7" "$@"
 else
   rustup target add "$target"
