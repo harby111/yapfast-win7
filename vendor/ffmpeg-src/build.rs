@@ -47,6 +47,17 @@ fn main() {
             fs::write(out_dir.join(name), disable_amf_config(&contents))
                 .unwrap_or_else(|error| panic!("writing Win7 FFmpeg {name}: {error}"));
         }
+        // configure also generated a static codec_list.c containing the
+        // enabled AMF encoders. Unlike config.h, that list is not conditional
+        // at compile time, so provide a Win7-only copy without AMF entries.
+        let codec_list = generated.join("libavcodec/codec_list.c");
+        let contents = fs::read_to_string(&codec_list)
+            .unwrap_or_else(|error| panic!("gen/{os}-{arch}/libavcodec/codec_list.c: {error}"));
+        let output_codec_list = out_dir.join("libavcodec/codec_list.c");
+        fs::create_dir_all(output_codec_list.parent().expect("codec list directory"))
+            .unwrap_or_else(|error| panic!("creating Win7 FFmpeg codec-list directory: {error}"));
+        fs::write(&output_codec_list, disable_amf_codec_list(&contents))
+            .unwrap_or_else(|error| panic!("writing Win7 FFmpeg codec_list.c: {error}"));
     }
     let lines = |name: &str| {
         std::fs::read_to_string(generated.join(name))
@@ -218,6 +229,15 @@ fn disable_amf_config(contents: &str) -> String {
         })
         .collect::<Vec<_>>();
     format!("{}\n", lines.join("\n"))
+}
+
+/// Removes AMF entries from configure's static codec registry.
+fn disable_amf_codec_list(contents: &str) -> String {
+    let lines = contents
+        .lines()
+        .filter(|line| !line.to_ascii_lowercase().contains("_amf_"))
+        .collect::<Vec<_>>();
+    format!("{}\\n", lines.join("\\n"))
 }
 
 /// Assembles FFmpeg's assembly as configure's makefiles would, with
