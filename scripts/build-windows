@@ -2,26 +2,36 @@
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 # The Discord flavour is the release; full adds Matrix, as a separate preview.
-# Arguments after the flavour go to scripts/package-windows.py, such as
-# --no-installer. The Windows Nix shell selects the target and WebRTC archive.
-flavour=${1:-discord}
-case $flavour in
-  discord) features=(--no-default-features --features desktop,discord) ;;
-  full) features=(--features matrix) ;;
-  *) echo "usage: scripts/build-windows [discord|full] [package-windows.py options]" >&2; exit 2 ;;
+# win7 builds a dedicated Windows 7 x64 package with WinRT notifications off.
+mode=${1:-discord}
+case $mode in
+  discord) flavour=discord; features=(--no-default-features --features desktop,discord); win7=0 ;;
+  full) flavour=full; features=(--features matrix); win7=0 ;;
+  win7) flavour=discord; features=(--no-default-features --features desktop,discord,win7-compat); win7=1 ;;
+  *) echo "usage: scripts/build-windows [discord|full|win7] [package-windows.py options]" >&2; exit 2 ;;
 esac
 shift $(($# > 0 ? 1 : 0))
 case ${YAPFAST_WINDOWS_ARCH:-} in
-  x64) target=x86_64-pc-windows-msvc ;;
-  arm64) target=aarch64-pc-windows-msvc ;;
+  x64)
+    if [[ $win7 == 1 ]]; then target=x86_64-win7-windows-msvc; export YAPFAST_WINDOWS_TARGET=$target;
+    else target=x86_64-pc-windows-msvc; unset YAPFAST_WINDOWS_TARGET || true; fi ;;
+  arm64)
+    if [[ $win7 == 1 ]]; then echo "The Windows 7 build currently supports x64 only." >&2; exit 2; fi
+    target=aarch64-pc-windows-msvc; unset YAPFAST_WINDOWS_TARGET || true ;;
   *) echo "Enter nix develop path:./nix#windows or path:./nix#windows-arm64 first" >&2; exit 2 ;;
 esac
-rustup target add "$target"
 mkdir -p "$PWD/.local/windows"
-# cargo-xwin's environment, with source paths that name no folder here.
 source scripts/release-env "$target"
-# The release's own build: Settings and --version call it a stable release or
-# a nightly, by its version, and not a development build (src/build_info.rs).
 export YAPFAST_RELEASE=1
-cargo build --locked --release --target "$target" "${features[@]}"
-python3 scripts/package-windows.py --flavour "$flavour" "$@"
+if [[ $win7 == 1 ]]; then
+  # Rust’s Win7 target is Tier 3 and has no prebuilt standard library.
+  # Build std from the pinned toolchain sources for the Win7 baseline.
+  rustup component add rust-src
+  export RUSTC_BOOTSTRAP=1
+  cargo build --locked -Z build-std=std,panic_abort --release --target "$target" "${features[@]}"
+  python3 scripts/package-windows.py --flavour "$flavour" --no-installer --output "$PWD/target/dist/win7" "$@"
+else
+  rustup target add "$target"
+  cargo build --locked --release --target "$target" "${features[@]}"
+  python3 scripts/package-windows.py --flavour "$flavour" "$@"
+fi
