@@ -36,7 +36,10 @@ SOURCE_DIRECTORIES = (
     "testing",
     "docs",
 )
-WINDOWS_TARGETS = {"x64": "x86_64-pc-windows-msvc", "arm64": "aarch64-pc-windows-msvc"}
+WINDOWS_TARGETS = {
+    "x64": os.environ.get("YAPFAST_WINDOWS_TARGET", "x86_64-pc-windows-msvc"),
+    "arm64": "aarch64-pc-windows-msvc",
+}
 PE_MACHINES = {"x64": 0x8664, "arm64": 0xAA64}
 
 
