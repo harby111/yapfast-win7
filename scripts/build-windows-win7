@@ -30,7 +30,8 @@ shim_dir="$PWD/target/$target/release"
 shim_obj="$shim_dir/shcore_scaling.obj"
 shim_dll="$shim_dir/yapfast-shcore.dll"
 mkdir -p "$shim_dir"
-clang --target=x86_64-pc-windows-msvc \
+: "${YAPFAST_CLANG_UNWRAPPED:?Nix shell must provide the unwrapped Clang compiler}"
+"$YAPFAST_CLANG_UNWRAPPED" --target=x86_64-pc-windows-msvc \
   -c -O2 -ffreestanding -fno-stack-protector -fno-builtin \
   vendor/win7-shims/shcore_scaling.c -o "$shim_obj"
 lld-link /dll /noimplib /machine:x64 /entry:DllMain /nodefaultlib \

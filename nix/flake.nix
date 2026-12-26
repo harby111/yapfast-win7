@@ -34,6 +34,9 @@
           ] ++ pkgs.lib.optionals (arch == "x64") [ pkgs.wineWow64Packages.stable pkgs.xvfb-run ];
           CC = "clang";
           CXX = "clang++";
+          # Use the unwrapped compiler for the standalone Windows shim: the
+          # Nix cc-wrapper injects Linux -fPIC, which is invalid for MSVC PE.
+          YAPFAST_CLANG_UNWRAPPED = "${llvmPackages.clang-unwrapped}/bin/clang";
           PROTOC = "${pkgs.protobuf}/bin/protoc";
           LK_CUSTOM_WEBRTC = "${webrtc}";
           YAPFAST_WINDOWS_ARCH = arch;
