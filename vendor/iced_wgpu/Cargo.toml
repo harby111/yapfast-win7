@@ -55,6 +55,8 @@ svg = [
 ]
 web-colors = ["iced_graphics/web-colors"]
 webgl = ["wgpu/webgl"]
+# Restrict native GPU rendering to Vulkan and OpenGL on Windows 7.
+win7-compat = []
 
 [lib]
 name = "iced_wgpu"
