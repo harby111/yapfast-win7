@@ -11,7 +11,7 @@ fi
 
 # The Discord flavour is the release; full adds Matrix, as a separate preview.
 case $mode in
-  discord) flavour=discord; features=(--no-default-features --features desktop,discord) ;;
+  discord) flavour=discord; features=(--no-default-features --features desktop,discord,windows-toast) ;;
   full) flavour=full; features=(--features matrix) ;;
   *) echo "usage: scripts/build-windows [discord|full|win7] [package-windows.py options]" >&2; exit 2 ;;
 esac
