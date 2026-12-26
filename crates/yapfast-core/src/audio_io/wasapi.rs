@@ -640,7 +640,7 @@ mod others {
             Media::Audio::{
                 AUDCLNT_STREAMFLAGS_LOOPBACK, AUDIOCLIENT_ACTIVATION_PARAMS,
                 AUDIOCLIENT_ACTIVATION_PARAMS_0, AUDIOCLIENT_ACTIVATION_TYPE_PROCESS_LOOPBACK,
-                AUDIOCLIENT_PROCESS_LOOPBACK_PARAMS, ActivateAudioInterfaceAsync,
+                AUDIOCLIENT_PROCESS_LOOPBACK_PARAMS,
                 IActivateAudioInterfaceAsyncOperation, IActivateAudioInterfaceCompletionHandler,
                 IActivateAudioInterfaceCompletionHandler_Impl,
                 PROCESS_LOOPBACK_MODE_EXCLUDE_TARGET_PROCESS_TREE,
@@ -648,6 +648,7 @@ mod others {
                 VIRTUAL_AUDIO_DEVICE_PROCESS_LOOPBACK,
             },
             System::{
+                LibraryLoader::{GetProcAddress, LoadLibraryW},
                 Com::{
                     BLOB,
                     StructuredStorage::{
@@ -661,7 +662,7 @@ mod others {
                 Variant::VT_BLOB,
             },
         },
-        core::{HRESULT, Interface, Ref, implement},
+        core::{GUID, HRESULT, Interface, PCWSTR, Ref, implement},
     };
 
     use super::*;
@@ -932,15 +933,38 @@ mod others {
         // SAFETY: the parameters outlive the call, which copies them, and
         // the operation's result is read only once it completes.
         unsafe {
-            let operation = ActivateAudioInterfaceAsync(
+            // Windows 7 does not export ActivateAudioInterfaceAsync from
+            // mmdevapi.dll. Resolve it only when process-loopback capture is
+            // requested, so the missing Windows 10 API cannot prevent the
+            // entire executable from loading on older Windows versions.
+            let module = LoadLibraryW(w!("mmdevapi.dll"))
+                .context("could not load mmdevapi.dll")?;
+            let address = GetProcAddress(module, s!("ActivateAudioInterfaceAsync"))
+                .ok_or_else(|| anyhow!("process-loopback audio is unavailable on this version of Windows"))?;
+            type Activate = unsafe extern "system" fn(
+                PCWSTR,
+                *const GUID,
+                *const PROPVARIANT,
+                *const IActivateAudioInterfaceCompletionHandler,
+                *mut Option<IActivateAudioInterfaceAsyncOperation>,
+            ) -> HRESULT;
+            // SAFETY: the export name and signature are the documented
+            // ActivateAudioInterfaceAsync ABI; the module remains loaded.
+            let activate: Activate = std::mem::transmute(address);
+            let mut operation = None;
+            activate(
                 VIRTUAL_AUDIO_DEVICE_PROCESS_LOOPBACK,
                 &IAudioClient::IID,
-                Some(&raw const *variant),
+                &raw const *variant,
                 &handler,
-            )?;
+                &mut operation,
+            )
+            .ok()
+            .context("could not start process-loopback audio activation")?;
             activated
                 .recv_timeout(Duration::from_secs(5))
                 .context("Windows didn't answer")?;
+            let operation = operation.context("Windows returned no activation operation")?;
             let (mut result, mut client) = (HRESULT(0), None);
             operation.GetActivateResult(&mut result, &mut client)?;
             result.ok()?;
