@@ -13,6 +13,10 @@ workspace = true
 [lib]
 doctest = false
 
+[features]
+# Keep Direct3D 12 out of the Windows 7 GPU renderer; retain Vulkan and OpenGL.
+win7-compat = ["iced_wgpu/win7-compat"]
+
 [dependencies]
 tokio.workspace = true
 tracing.workspace = true
