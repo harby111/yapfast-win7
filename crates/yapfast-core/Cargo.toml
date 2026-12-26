@@ -20,6 +20,8 @@ doctest = false
 
 [features]
 default = ["discord"]
+# Windows 7 omits process-loopback capture, which needs newer COM APIs.
+win7-compat = ["dep:windows-link"]
 # Matrix: sign-in, encrypted rooms and MatrixRTC voice.
 matrix = ["dep:keyring", "dep:matrix-sdk", "dep:matrix-sdk-ui", "dep:matrix-sdk-crypto", "dep:matrix-rtc-livekit", "dep:matrix-rtc-core", "dep:matrix-rtc-media", "dep:mime", "dep:url"]
 # Discord through the account linked on this device; see docs/discord/README.md.
@@ -142,6 +144,7 @@ windows = { version = "0.62", features = [
 ] }
 # What `#[implement]` expands to names it.
 windows-core = "0.62"
+windows-link = { version = "0.2", optional = true }
 
 [dev-dependencies]
 tracing-subscriber = { workspace = true, features = ["env-filter"] }
