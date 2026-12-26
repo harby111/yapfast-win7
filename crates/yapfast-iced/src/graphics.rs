@@ -26,6 +26,13 @@ pub const NOTICE: &str = "GPU rendering failed to start, so Yapfast is using sof
 pub fn plan(root: &Path, requested: Option<bool>, failure: Option<String>) -> Plan {
     let saved = Layout::read(root).prefs.gpu_rendering;
     let plan = choose(requested, saved, failure.is_some());
+    tracing::info!(
+        requested = ?requested,
+        saved_gpu_setting = saved,
+        gpu_fallback = failure.is_some(),
+        gpu = plan.gpu,
+        "renderer selection"
+    );
     if let Some(reason) = failure {
         tracing::warn!(%reason, "started on the CPU after the GPU failed");
         if saved {
