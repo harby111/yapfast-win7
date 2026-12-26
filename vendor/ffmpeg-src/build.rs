@@ -237,7 +237,7 @@ fn disable_amf_codec_list(contents: &str) -> String {
         .lines()
         .filter(|line| !line.to_ascii_lowercase().contains("_amf_"))
         .collect::<Vec<_>>();
-    format!("{}\\n", lines.join("\\n"))
+    format!("{}\n", lines.join("\n"))
 }
 
 /// Assembles FFmpeg's assembly as configure's makefiles would, with
