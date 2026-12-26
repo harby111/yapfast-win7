@@ -49,6 +49,8 @@ workspace = true
 # it; scripts/check --matrix checks the builds with Matrix.
 default = ["desktop", "discord"]
 matrix = ["yapfast-core/matrix", "yapfast-iced?/matrix"]
+# Build a Windows 7-compatible desktop: omit WinRT toast notifications.
+win7-compat = []
 # yapfast-core/default too, though it adds only discord: --workspace selects
 # yapfast-core with its default features, and without them here a plain
 # cargo build would have a feature set of its own and compile yapfast-core,
