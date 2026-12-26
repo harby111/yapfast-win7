@@ -9,7 +9,7 @@
 //! Linux, src/va.c loads libva when it's first used.
 
 use std::{
-    env,
+    env, fs,
     path::{Path, PathBuf},
     process::Command,
 };
@@ -23,11 +23,31 @@ fn main() {
     }
     println!("cargo:rerun-if-env-changed=NASM");
     let generated = manifest.join("gen").join(format!("{os}-{arch}"));
-    let Ok(sources) = std::fs::read_to_string(generated.join("sources.txt")) else {
+    let target = env::var("TARGET").unwrap_or_default();
+    let win7 = target.contains("win7");
+    let out_dir = PathBuf::from(env::var_os("OUT_DIR").expect("OUT_DIR"));
+    let Ok(sources) = fs::read_to_string(generated.join("sources.txt")) else {
         // No encoders configured for this target: dependents build without.
         println!("cargo:encoders=0");
         return;
     };
+    let source_files = sources
+        .lines()
+        .filter(|file| !win7 || !(file.starts_with("libavcodec/amf") || *file == "libavutil/hwcontext_amf.c"))
+        .map(str::to_owned)
+        .collect::<Vec<_>>();
+    if win7 {
+        // FFmpeg's AMF encoder calls task-memory APIs through the Windows 10
+        // SDK's combase import library. Windows 7 has these APIs in ole32,
+        // but no combase.dll, so omit AMF on this target and retain software
+        // encoding and NVIDIA NVENC where available.
+        for name in ["config.h", "config_components.h"] {
+            let contents = fs::read_to_string(generated.join(name))
+                .unwrap_or_else(|error| panic!("gen/{os}-{arch}/{name}: {error}"));
+            fs::write(out_dir.join(name), disable_amf_config(&contents))
+                .unwrap_or_else(|error| panic!("writing Win7 FFmpeg {name}: {error}"));
+        }
+    }
     let lines = |name: &str| {
         std::fs::read_to_string(generated.join(name))
             .unwrap_or_else(|error| panic!("gen/{os}-{arch}/{name}: {error}"))
@@ -40,7 +60,11 @@ fn main() {
     let rename = manifest.join("gen/rename.h");
     // configure's order: its output, then the source, then its own folders
     // inside it, such as Windows' compat/stdbit.
-    let mut folders = vec![generated.clone(), root.clone(), include.clone()];
+    let mut folders = if win7 {
+        vec![out_dir.clone(), generated.clone(), root.clone(), include.clone()]
+    } else {
+        vec![generated.clone(), root.clone(), include.clone()]
+    };
     folders.extend(lines("includes.txt").iter().map(|folder| root.join(folder)));
     let joined = env::join_paths(&folders).expect("include folders");
     println!("cargo:include={}", joined.to_string_lossy());
@@ -51,7 +75,7 @@ fn main() {
     use_clang_cl(&mut build);
     build
         .includes(&folders)
-        .files(sources.lines().map(|file| root.join(file)))
+        .files(source_files.iter().map(|file| root.join(file)))
         .define("HAVE_AV_CONFIG_H", None)
         // Encoders on a GPU leave the processor little to do.
         .opt_level(2)
@@ -173,6 +197,27 @@ fn find_clang_cl() -> Option<PathBuf> {
                 .map(|folder| PathBuf::from(folder).join("LLVM/bin/clang-cl.exe"))
                 .filter(|path| path.is_file())
         })
+}
+
+/// Turns off every AMF component in FFmpeg's generated configuration.
+fn disable_amf_config(contents: &str) -> String {
+    let lines = contents
+        .lines()
+        .map(|line| {
+            let Some(definition) = line.strip_prefix("#define ") else {
+                return line.to_owned();
+            };
+            let Some((name, _)) = definition.split_once(' ') else {
+                return line.to_owned();
+            };
+            if name == "CONFIG_AMF" || name.contains("_AMF_") {
+                format!("#define {name} 0")
+            } else {
+                line.to_owned()
+            }
+        })
+        .collect::<Vec<_>>();
+    format!("{}\n", lines.join("\n"))
 }
 
 /// Assembles FFmpeg's assembly as configure's makefiles would, with
