@@ -38,7 +38,7 @@ macro_rules! link {
                 )
             }) else {
                 unsafe {
-                    crate::Win32::System::LibraryLoader::FreeLibrary(module);
+                    crate::Win32::Foundation::FreeLibrary(module);
                 }
                 return 0x80004001u32 as $ret;
             };
@@ -49,7 +49,7 @@ macro_rules! link {
             };
             let result = unsafe { function($($arg),*) };
             unsafe {
-                crate::Win32::System::LibraryLoader::FreeLibrary(module);
+                crate::Win32::Foundation::FreeLibrary(module);
             }
             result
         }
