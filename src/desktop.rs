@@ -279,20 +279,36 @@ impl yapfast_iced::Desktop for Shell {
         #[cfg(windows)]
         {
             use windows_sys::Win32::{
-                Graphics::Gdi::{MONITOR_DEFAULTTONEAREST, MonitorFromWindow},
-                UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI},
+                Graphics::Gdi::{MONITOR_DEFAULTTONEAREST, MonitorFromWindow, HMONITOR},
+                System::LibraryLoader::{GetProcAddress, LoadLibraryA},
+                UI::HiDpi::MDT_EFFECTIVE_DPI,
             };
             let handle = window.window_handle().ok()?;
             let raw_window_handle::RawWindowHandle::Win32(handle) = handle.as_raw() else {
                 return None;
             };
             let (mut x, mut y) = (0, 0);
-            // SAFETY: the handle is the window's, alive while iced runs this;
-            // these only read which monitor it's on and that monitor's DPI,
-            // as winit's MonitorHandle::scale_factor does.
+            // SAFETY: the handle is the window's, alive while iced runs this.
+            // GetDpiForMonitor is available only on Windows 8.1+, so resolve it
+            // dynamically and keep shcore loaded while the function is used.
             let read = unsafe {
+                type GetDpiForMonitorFn = unsafe extern "system" fn(
+                    HMONITOR,
+                    windows_sys::Win32::UI::HiDpi::MONITOR_DPI_TYPE,
+                    *mut u32,
+                    *mut u32,
+                ) -> windows_sys::core::HRESULT;
+
                 let monitor = MonitorFromWindow(handle.hwnd.get() as _, MONITOR_DEFAULTTONEAREST);
-                GetDpiForMonitor(monitor, MDT_EFFECTIVE_DPI, &mut x, &mut y)
+                let shcore = LoadLibraryA(b"shcore.dll\\0".as_ptr());
+                if shcore.is_null() {
+                    return None;
+                }
+                let Some(function) = GetProcAddress(shcore, b"GetDpiForMonitor\\0".as_ptr()) else {
+                    return None;
+                };
+                let get_dpi: GetDpiForMonitorFn = std::mem::transmute(function);
+                get_dpi(monitor, MDT_EFFECTIVE_DPI, &mut x, &mut y)
             };
             (read == 0 && x > 0).then(|| x as f32 / 96.)
         }
