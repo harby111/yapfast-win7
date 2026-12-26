@@ -55,6 +55,9 @@ use windows::{
 use super::Format;
 use crate::voice::NAMED;
 
+#[cfg(feature = "win7-compat")]
+windows_link::link!("ole32.dll" "system" fn CoTaskMemFree(pv: *const core::ffi::c_void));
+
 /// A thread's place in an MMCSS task, given back as it ends.
 struct Mmcss(HANDLE);
 
@@ -257,6 +260,9 @@ pub fn endpoint(id: Option<&str>, output: bool) -> String {
             return String::new();
         };
         let id = name.to_string().unwrap_or_default();
+        #[cfg(feature = "win7-compat")]
+        CoTaskMemFree(name.0 as *const _);
+        #[cfg(not(feature = "win7-compat"))]
         windows::Win32::System::Com::CoTaskMemFree(Some(name.0 as *const _));
         id
     }
@@ -613,7 +619,7 @@ impl Input {
     }
 }
 
-#[cfg(feature = "discord")]
+#[cfg(all(feature = "discord", not(feature = "win7-compat")))]
 pub use others::{others, window_audio, window_programs};
 
 /// Other applications' sound, through process loopback: one stream of
@@ -623,7 +629,7 @@ pub use others::{others, window_audio, window_programs};
 ///
 /// Each packet is copied out of the engine's buffer before it's passed on,
 /// since what hears it mixes, which waits.
-#[cfg(feature = "discord")]
+#[cfg(all(feature = "discord", not(feature = "win7-compat")))]
 mod others {
     use std::{
         sync::{
@@ -1135,4 +1141,32 @@ mod others {
             assert_eq!(programs[1], programs[2]);
         }
     }
+}
+
+
+#[cfg(all(feature = "discord", feature = "win7-compat"))]
+pub fn others(
+    _skip: fn(&str) -> bool,
+    _heard: super::Hear,
+    _stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
+) -> Result<std::thread::JoinHandle<()>> {
+    Err(anyhow!(
+        "Capturing other applications' audio requires Windows 10 version 2004 or later; microphone and device audio remain available on Windows 7"
+    ))
+}
+
+#[cfg(all(feature = "discord", feature = "win7-compat"))]
+pub fn window_audio(
+    _window: u64,
+    _heard: super::Hear,
+    _stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
+) -> Result<std::thread::JoinHandle<()>> {
+    Err(anyhow!(
+        "Per-application audio capture requires Windows 10 version 2004 or later"
+    ))
+}
+
+#[cfg(all(feature = "discord", feature = "win7-compat"))]
+pub fn window_programs(windows: &[u64]) -> Vec<Option<String>> {
+    vec![None; windows.len()]
 }
