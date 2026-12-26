@@ -49,10 +49,12 @@ jobs:
         run: |
           nix develop path:./nix#windows --command bash scripts/build-windows-win7
 
-      - name: Upload experimental executable
+      - name: Upload experimental Windows 7 package
         uses: actions/upload-artifact@v7
         with:
           name: yapfast-win7-x64-experimental
-          path: target/dist/win7/yapfast.exe
+          path: |
+            target/dist/win7/*.zip
+            target/dist/win7/SHA256SUMS.txt
           if-no-files-found: error
           compression-level: 0
