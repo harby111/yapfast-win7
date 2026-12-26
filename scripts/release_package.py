@@ -4,6 +4,7 @@ notices each package holds."""
 
 import hashlib
 import os
+import re
 import shutil
 import struct
 import subprocess
@@ -75,23 +76,53 @@ def check_windows_executable(executable, arch):
                 imports_by_dll.setdefault(current_dll, [])
             elif current_dll and line.strip():
                 imports_by_dll[current_dll].append(line.strip())
-        incompatible = {
-            dll: symbols
-            for dll, symbols in imports_by_dll.items()
+        incompatible = {}
+        shcore_contract = "api-ms-win-shcore-scaling-l1-1-1.dll"
+        for dll, symbols in imports_by_dll.items():
+            if dll == shcore_contract:
+                # The bundled shim returns E_NOTIMPL for the optional monitor
+                # APIs unavailable on Windows 7. Verify every import is exported.
+                shim = executable.with_name(shcore_contract)
+                if not shim.is_file():
+                    incompatible[dll] = symbols + ["required local compatibility DLL is missing"]
+                    continue
+                shim_info = subprocess.check_output(
+                    [objdump, "-p", str(shim)], text=True, timeout=30
+                )
+                required = set(
+                    re.findall(r"\\bGet[A-Za-z0-9_]+\\b", " ".join(symbols))
+                )
+                exported = set(re.findall(r"\\bGet[A-Za-z0-9_]+\\b", shim_info))
+                missing = sorted(required - exported)
+                has_imports = any(
+                    line.strip().startswith("DLL Name:")
+                    for line in shim_info.splitlines()
+                )
+                problems = []
+                if not required:
+                    problems.append("could not identify imported Shcore functions")
+                if missing:
+                    problems.append("shim is missing exports: " + ", ".join(missing))
+                if has_imports:
+                    problems.append("shim itself has DLL imports")
+                if problems:
+                    incompatible[dll] = symbols + problems
+                continue
             if (
                 dll in {"combase.dll", "shcore.dll"}
                 or dll.startswith("api-ms-win-shcore-scaling-")
                 or dll.startswith("api-ms-win-core-winrt-")
-            )
-        }
+            ):
+                incompatible[dll] = symbols
+
         if incompatible:
             details = "; ".join(
                 f"{dll}: {', '.join(symbols[:20])}"
                 for dll, symbols in sorted(incompatible.items())
             )
             raise SystemExit(
-                "Windows 7 import audit failed; executable still imports "
-                f"Windows 8+ DLLs: {details}"
+                "Windows 7 import audit failed; unsupported Windows DLL imports "
+                f"or an invalid local shim were found: {details}"
             )
 
 

@@ -299,6 +299,20 @@ def main():
         package.mkdir()
         shutil.copy2(executable, package / "yapfast.exe")
         shutil.copy2(ROOT / "LICENSE", package / "LICENSE.txt")
+        compatibility_shims = {}
+        compatibility_note = ""
+        if "win7" in target:
+            shim_name = "api-ms-win-shcore-scaling-l1-1-1.dll"
+            shim_source = executable.with_name(shim_name)
+            if not shim_source.is_file():
+                raise SystemExit(f"Windows 7 compatibility DLL is missing: {shim_source}")
+            shutil.copy2(shim_source, package / shim_name)
+            compatibility_shims[shim_name] = digest(shim_source)
+            compatibility_note = (
+                f"Keep {shim_name} in the same folder as yapfast.exe. "
+                "It provides the optional monitor-scaling entry points missing "
+                "from Windows 7 and returns a safe fallback result.\\n\\n"
+            )
         # The source snapshot goes beside the packages, on the release page,
         # rather than into every install; SOURCE.txt says where.
         source_url = (
@@ -349,6 +363,7 @@ def main():
             "2. Double-click yapfast.exe.\n"
             + first_steps
             + "No Rust, Visual Studio, or separate app installation is required.\n"
+            + compatibility_note
             "Yapfast writes diagnostics to yapfast.log in its data folder,\n"
             "%LOCALAPPDATA%\\Yapfast\\Yapfast\\data, or to the console run-yapfast.cmd opens.\n"
             "Windows stores session secrets in Credential Manager and app data\n"
@@ -397,6 +412,8 @@ def main():
         }
         if rtc:
             build["homeserver_default"] = "https://matrix.org"
+        if compatibility_shims:
+            build["compatibility_shims"] = compatibility_shims
         (package / "BUILD.json").write_text(json.dumps(build, indent=2) + "\n", encoding="utf-8")
         zip_directory(package, archive_path)
         installer_path = None
