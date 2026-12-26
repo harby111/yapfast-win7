@@ -17,6 +17,8 @@ doctest = false
 # Matrix beside Discord: its sign-in in place of linking Discord, and the
 # banner that asks to verify the device.
 matrix = ["yapfast-core/matrix"]
+# Use Windows 7-compatible Vulkan and OpenGL backends for GPU rendering.
+win7-compat = ["yapfast-iced-kit/win7-compat"]
 
 [dependencies]
 anyhow.workspace = true
