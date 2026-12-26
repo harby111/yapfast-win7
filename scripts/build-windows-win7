@@ -28,13 +28,19 @@ cargo build \
 # has no host for the contract, so ship an app-local DLL with safe fallbacks.
 shim_dir="$PWD/target/$target/release"
 shim_obj="$shim_dir/shcore_scaling.obj"
-shim_dll="$shim_dir/api-ms-win-shcore-scaling-l1-1-1.dll"
+shim_dll="$shim_dir/yapfast-shcore.dll"
 mkdir -p "$shim_dir"
 clang --target=x86_64-pc-windows-msvc \
   -c -O2 -ffreestanding -fno-stack-protector -fno-builtin \
   vendor/win7-shims/shcore_scaling.c -o "$shim_obj"
 lld-link /dll /noimplib /machine:x64 /entry:DllMain /nodefaultlib \
   /out:"$shim_dll" "$shim_obj"
+python3 scripts/patch-win7-imports.py "$shim_dir/yapfast.exe"
+exe_dump="$(llvm-objdump -p "$shim_dir/yapfast.exe")"
+if grep -qi "api-ms-win-shcore-scaling-l1-1-1.dll" <<<"$exe_dump"; then
+  echo "Shcore API-set import remained after PE patching" >&2
+  exit 1
+fi
 shim_dump="$(llvm-objdump -p "$shim_dll")"
 grep -q "GetDpiForMonitor" <<<"$shim_dump"
 grep -q "GetScaleFactorForMonitor" <<<"$shim_dump"

@@ -77,11 +77,11 @@ def check_windows_executable(executable, arch):
             elif current_dll and line.strip():
                 imports_by_dll[current_dll].append(line.strip())
         incompatible = {}
-        shcore_contract = "api-ms-win-shcore-scaling-l1-1-1.dll"
+        shcore_contract = "yapfast-shcore.dll"
         for dll, symbols in imports_by_dll.items():
             if dll == shcore_contract:
-                # The bundled shim returns E_NOTIMPL for the optional monitor
-                # APIs unavailable on Windows 7. Verify every import is exported.
+                # The bundled local DLL returns E_NOTIMPL for the optional monitor APIs
+                # unavailable on Windows 7. Verify every import is exported.
                 shim = executable.with_name(shcore_contract)
                 if not shim.is_file():
                     incompatible[dll] = symbols + ["required local compatibility DLL is missing"]

@@ -302,7 +302,7 @@ def main():
         compatibility_shims = {}
         compatibility_note = ""
         if "win7" in target:
-            shim_name = "api-ms-win-shcore-scaling-l1-1-1.dll"
+            shim_name = "yapfast-shcore.dll"
             shim_source = executable.with_name(shim_name)
             if not shim_source.is_file():
                 raise SystemExit(f"Windows 7 compatibility DLL is missing: {shim_source}")
