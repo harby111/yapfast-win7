@@ -10,7 +10,7 @@ use yapfast_core::chat::Alert;
 #[derive(Clone, Copy)]
 pub struct Style {
     /// Say what the message says, rather than only who wrote.
-    #[cfg_attr(not(any(target_os = "linux", all(windows, not(feature = "win7-compat"))))), allow(dead_code))]
+    #[cfg_attr(not(any(target_os = "linux", all(windows, not(feature = "win7-compat")))), allow(dead_code))]
     pub text: bool,
 }
 
@@ -21,7 +21,7 @@ pub type Opened = std::sync::Arc<dyn Fn(String) + Send + Sync>;
 /// Shows notifications from a thread of its own, so a slow notification service never
 /// holds up the window.
 pub struct Notifier {
-    #[cfg(any(target_os = "linux", all(windows, not(feature = "win7-compat")))))]
+    #[cfg(any(target_os = "linux", all(windows, not(feature = "win7-compat"))))]
     requests: std::sync::mpsc::Sender<(Alert, Style)>,
 }
 
@@ -30,7 +30,7 @@ impl Notifier {
     /// notification someone clicked. Windows keeps the pictures a notification
     /// shows under `root`.
     pub fn start(opened: Opened, root: &Path) -> Self {
-        #[cfg(any(target_os = "linux", all(windows, not(feature = "win7-compat")))))]
+        #[cfg(any(target_os = "linux", all(windows, not(feature = "win7-compat"))))]
         {
             let (requests, alerts) = std::sync::mpsc::channel();
             #[cfg(target_os = "linux")]
@@ -50,7 +50,7 @@ impl Notifier {
             }
             Self { requests }
         }
-        #[cfg(not(any(target_os = "linux", all(windows, not(feature = "win7-compat"))))))]
+        #[cfg(not(any(target_os = "linux", all(windows, not(feature = "win7-compat")))))]
         {
             let _ = (opened, root);
             Self {}
@@ -58,16 +58,16 @@ impl Notifier {
     }
 
     pub fn show(&self, alert: Alert, style: Style) {
-        #[cfg(any(target_os = "linux", all(windows, not(feature = "win7-compat")))))]
+        #[cfg(any(target_os = "linux", all(windows, not(feature = "win7-compat"))))]
         let _ = self.requests.send((alert, style));
-        #[cfg(not(any(target_os = "linux", all(windows, not(feature = "win7-compat"))))))]
+        #[cfg(not(any(target_os = "linux", all(windows, not(feature = "win7-compat")))))]
         let _ = (alert, style);
     }
 }
 
 /// The body of a notification: the message, or for privacy only that there is one.
 /// A call's says only that it's ringing.
-#[cfg_attr(not(any(target_os = "linux", all(windows, not(feature = "win7-compat"))))), allow(dead_code))]
+#[cfg_attr(not(any(target_os = "linux", all(windows, not(feature = "win7-compat")))), allow(dead_code))]
 fn body(alert: &Alert, style: Style) -> String {
     if style.text || alert.call {
         alert.body.clone()
