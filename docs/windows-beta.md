@@ -1,11 +1,43 @@
 # Windows
 
-The portable packages target x64 (Intel/AMD) and ARM64 PCs running Windows 10
-or 11.
-It comes in two flavours. The release is Discord-only; the full preview adds
-Matrix, with the homeserver prefilled as `https://matrix.org` and editable,
-and goes out as a separate pre-release. Both install as the same app, so
-installing one replaces the other, and both keep one data folder.
+The regular portable packages target x64 (Intel/AMD) and ARM64 PCs running
+Windows 10 or 11. They come in two flavours. The release is Discord-only; the
+full preview adds Matrix, with the homeserver prefilled as
+`https://matrix.org` and editable, and goes out as a separate pre-release.
+Both install as the same app, so installing one replaces the other, and both
+keep one data folder.
+
+This fork also provides a separate, experimental **Windows 7 x64**
+compatibility build. It is Discord-only, portable (no installer), and does not
+require VxKex. It is built for `x86_64-win7-windows-msvc`; it is not an ARM64
+or 32-bit Windows package.
+
+## Windows 7 x64 compatibility package
+
+The current tested package is Yapfast 0.5.0 from
+[GitHub Actions build #41](https://github.com/harby111/yapfast-win7/actions/runs/52019118939).
+It started successfully on a Windows 7 x64 PC without VxKex.
+
+To download it, open the
+[Windows 7 compatibility workflow](https://github.com/harby111/yapfast-win7/actions/workflows/445708301),
+choose the newest successful run, and download the
+`yapfast-win7-x64-experimental` artifact. Extract the artifact ZIP, then
+extract `Yapfast-VERSION-windows-x64.zip` from inside it.
+
+Keep `yapfast.exe` and `yapfast-shcore.dll` together in the extracted
+application directory. The local `yapfast-shcore.dll` supplies the two
+optional Shcore monitor-scaling exports that the Windows 7 loader does not
+provide; it is application-specific and should stay beside the executable,
+not be copied into a Windows system directory.
+
+The Windows 7 feature set deliberately omits WinRT desktop toast notifications
+and WASAPI process-loopback capture. As a result, Go Live may share video
+without desktop audio. The normal WASAPI microphone and speaker paths used by
+voice calls remain enabled. Matrix is not included in this package.
+
+The build has been checked on one Windows 7 x64 system; other hardware,
+graphics drivers and audio devices still need broader testing. GitHub Actions
+artifacts are temporary, so use the newest successful run when downloading.
 
 ## Run the package
 
@@ -227,9 +259,12 @@ assist and Do Not Disturb; and Yapfast in Settings > System > Notifications.
 On this NixOS host, from the project folder:
 
 ```sh
-nix develop path:./nix#windows --command scripts/build-windows        # Discord release
-nix develop path:./nix#windows --command scripts/build-windows full   # full preview
-nix develop path:./nix#windows-arm64 --command scripts/build-windows # ARM64 Discord release
+nix develop path:./nix#windows --command scripts/build-windows        # Windows 10/11 x64 Discord release
+nix develop path:./nix#windows --command scripts/build-windows full   # Windows 10/11 x64 full preview
+nix develop path:./nix#windows-arm64 --command scripts/build-windows # Windows 10/11 ARM64 Discord release
+
+# Experimental Windows 7 x64 compatibility package (Discord-only)
+nix develop path:./nix#windows --command bash scripts/build-windows-win7
 ```
 
 Both flavours build to the same `yapfast.exe`, so each run packages straight

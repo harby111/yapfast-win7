@@ -22,7 +22,9 @@
 </p>
 
 <p align="center">
-  <a href="#windows-10-and-11"><b>Download for Windows</b></a>
+  <a href="#windows-10-and-11"><b>Download for Windows 10/11</b></a>
+  &nbsp;·&nbsp;
+  <a href="#windows-7-x64"><b>Windows 7 x64 build</b></a>
   &nbsp;·&nbsp;
   <a href="#linux"><b>Download for Linux</b></a>
   &nbsp;·&nbsp;
@@ -276,6 +278,34 @@ servers just to snoop on your DMs, and no thanks :D).
 Don't want to take my word for it? Fair, the code's all right here.
 
 ## Get started
+
+### Windows 7 x64 (experimental compatibility build)
+
+This fork adds a separate **Windows 7 x64** build. The current Yapfast 0.5.0
+package (GitHub Actions build **#41**) has been tested on Windows 7 x64 and
+runs **without VxKex** or another compatibility layer.
+
+1. Open the [Windows 7 compatibility workflow](https://github.com/harby111/yapfast-win7/actions/workflows/445708301)
+   and select the newest successful run. The current verified run is
+   [build #41](https://github.com/harby111/yapfast-win7/actions/runs/52019118939).
+2. In **Artifacts**, download **yapfast-win7-x64-experimental**.
+3. Extract that downloaded ZIP. Inside it, extract
+   `Yapfast-0.5.0-windows-x64.zip` into a folder of its own.
+4. Keep **both** `yapfast.exe` and `yapfast-shcore.dll` in that same folder.
+   Do not rename or remove `yapfast-shcore.dll`.
+5. Run `yapfast.exe` and link Discord with the QR code as described below.
+
+This is a portable ZIP only; this workflow does not produce an installer.
+The build is Discord-only (Matrix is not included). Windows toast notifications
+and WASAPI process-loopback capture are not included in the Windows 7 feature
+set, so Go Live may not carry desktop audio. Normal microphone and speaker
+audio for voice calls are still part of the build.
+
+The package is still experimental: it has been confirmed on one Windows 7 x64
+system, not across every PC, graphics driver or audio device. GitHub Actions
+artifacts are temporary, so download the newest successful workflow artifact
+rather than relying on an old build link. Keep `yapfast-shcore.dll` beside
+`yapfast.exe` whenever you move the portable app.
 
 ### Windows 10 and 11
 
