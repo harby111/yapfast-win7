@@ -10835,6 +10835,7 @@ dependencies = [
  "webrtc-sys-build",
  "windows 0.62.2",
  "windows-core 0.62.2",
+ "windows-link 0.2.1",
  "x264-src",
  "yapfast-discord",
 ]
