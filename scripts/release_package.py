@@ -58,6 +58,33 @@ def check_windows_executable(executable, arch):
         if stream.read(6) != b"PE\0\0" + struct.pack("<H", PE_MACHINES[arch]):
             raise SystemExit(f"Expected a Windows PE executable for {WINDOWS_TARGETS[arch]}")
 
+    # A successful PE link does not imply Windows 7 compatibility. Reject
+    # imports introduced after Windows 7 before any experimental package ships.
+    if "win7" in WINDOWS_TARGETS[arch].lower():
+        objdump = shutil.which("llvm-objdump") or shutil.which("objdump")
+        if not objdump:
+            raise SystemExit("Windows 7 import audit requires llvm-objdump or objdump")
+        imports = subprocess.check_output(
+            [objdump, "-p", str(executable)], text=True, timeout=30
+        )
+        incompatible = []
+        for line in imports.splitlines():
+            if line.strip().lower().startswith("dll name:"):
+                dll = line.split(":", 1)[1].strip().lower()
+                if (
+                    dll in {"combase.dll", "shcore.dll"}
+                    or dll.startswith("api-ms-win-shcore-scaling-")
+                    or dll.startswith("api-ms-win-core-winrt-")
+                ):
+                    incompatible.append(dll)
+        if incompatible:
+            names = ", ".join(sorted(set(incompatible)))
+            raise SystemExit(
+                "Windows 7 import audit failed; executable still imports "
+                f"Windows 8+ DLLs: {names}"
+            )
+
+
 
 def update_checksums(output, artifacts):
     """Refresh the sums for these files, keeping the other packages beside them."""

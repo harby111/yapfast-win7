@@ -12,95 +12,45 @@ macro_rules! link {
     ("combase.dll" "system" fn CoTaskMemFree($pv:ident : *const core::ffi::c_void)) => (
         $crate::link!("ole32.dll" "system" fn CoTaskMemFree($pv : *const core::ffi::c_void));
     );
+    // All shcore scaling APIs in windows-sys 0.61 return HRESULT. Resolve them
+    // at runtime: Windows 7 does not provide the API-set import library.
     (
-        "api-ms-win-shcore-scaling-l1-1-1.dll" "system"
-        fn GetDpiForMonitor(
-            $hmonitor:ident : $monitor_type:ty,
-            $dpitype:ident : $dpi_type:ty,
-            $dpix:ident : $dpi_x_type:ty,
-            $dpiy:ident : $dpi_y_type:ty
-        ) -> $ret:ty
+        "api-ms-win-shcore-scaling-l1-1-1.dll" $abi:literal
+        fn $function:ident($($arg:ident : $arg_type:ty),* $(,)?) -> $ret:ty
     ) => (
-        #[link(name = "kernel32.dll", kind = "raw-dylib", modifiers = "+verbatim")]
-        extern "system" {
-            #[link_name = "LoadLibraryA"]
-            fn __yapfast_win7_dpi_LoadLibraryA(name: *const u8) -> *mut core::ffi::c_void;
-            #[link_name = "GetProcAddress"]
-            fn __yapfast_win7_dpi_GetProcAddress(
-                module: *mut core::ffi::c_void,
-                name: *const u8,
-            ) -> Option<unsafe extern "system" fn() -> isize>;
-            #[link_name = "FreeLibrary"]
-            fn __yapfast_win7_dpi_FreeLibrary(module: *mut core::ffi::c_void) -> i32;
-        }
-
         #[allow(non_snake_case)]
-        pub unsafe extern "system" fn GetDpiForMonitor(
-            $hmonitor: $monitor_type,
-            $dpitype: $dpi_type,
-            $dpix: $dpi_x_type,
-            $dpiy: $dpi_y_type,
+        pub unsafe extern $abi fn $function(
+            $($arg: $arg_type),*
         ) -> $ret {
-            let module = unsafe { __yapfast_win7_dpi_LoadLibraryA(b"shcore.dll\0".as_ptr()) };
+            let module = unsafe {
+                crate::Win32::System::LibraryLoader::LoadLibraryA(
+                    b"shcore.dll\0".as_ptr()
+                )
+            };
             if module.is_null() {
                 return 0x80004001u32 as $ret;
             }
+            let symbol_name = concat!(stringify!($function), "\0");
             let Some(address) = (unsafe {
-                __yapfast_win7_dpi_GetProcAddress(module, b"GetDpiForMonitor\0".as_ptr())
+                crate::Win32::System::LibraryLoader::GetProcAddress(
+                    module,
+                    symbol_name.as_ptr()
+                )
             }) else {
-                unsafe { __yapfast_win7_dpi_FreeLibrary(module); }
+                unsafe {
+                    crate::Win32::System::LibraryLoader::FreeLibrary(module);
+                }
                 return 0x80004001u32 as $ret;
             };
-            let function: unsafe extern "system" fn(
-                $monitor_type,
-                $dpi_type,
-                $dpi_x_type,
-                $dpi_y_type,
-            ) -> $ret = unsafe { core::mem::transmute(address) };
-            let result = unsafe { function($hmonitor, $dpitype, $dpix, $dpiy) };
-            unsafe { __yapfast_win7_dpi_FreeLibrary(module); }
-            result
-        }
-    );
-    (
-        "api-ms-win-shcore-scaling-l1-1-1.dll" "system"
-        fn GetScaleFactorForMonitor(
-            $hmon:ident : $monitor_type:ty,
-            $pscale:ident : $scale_type:ty
-        ) -> $ret:ty
-    ) => (
-        #[link(name = "kernel32.dll", kind = "raw-dylib", modifiers = "+verbatim")]
-        extern "system" {
-            #[link_name = "LoadLibraryA"]
-            fn __yapfast_win7_scale_LoadLibraryA(name: *const u8) -> *mut core::ffi::c_void;
-            #[link_name = "GetProcAddress"]
-            fn __yapfast_win7_scale_GetProcAddress(
-                module: *mut core::ffi::c_void,
-                name: *const u8,
-            ) -> Option<unsafe extern "system" fn() -> isize>;
-            #[link_name = "FreeLibrary"]
-            fn __yapfast_win7_scale_FreeLibrary(module: *mut core::ffi::c_void) -> i32;
-        }
-
-        #[allow(non_snake_case)]
-        pub unsafe extern "system" fn GetScaleFactorForMonitor(
-            $hmon: $monitor_type,
-            $pscale: $scale_type,
-        ) -> $ret {
-            let module = unsafe { __yapfast_win7_scale_LoadLibraryA(b"shcore.dll\0".as_ptr()) };
-            if module.is_null() {
-                return 0x80004001u32 as $ret;
+            let function: unsafe extern $abi fn(
+                $($arg_type),*
+            ) -> $ret = unsafe {
+                core::mem::transmute(address)
+            };
+            let result = unsafe { function($($arg),*) };
+            unsafe {
+                crate::Win32::System::LibraryLoader::FreeLibrary(module);
             }
-            let Some(address) = (unsafe {
-                __yapfast_win7_scale_GetProcAddress(module, b"GetScaleFactorForMonitor\0".as_ptr())
-            }) else {
-                unsafe { __yapfast_win7_scale_FreeLibrary(module); }
-                return 0x80004001u32 as $ret;
-            };
-            let function: unsafe extern "system" fn($monitor_type, $scale_type) -> $ret =
-                unsafe { core::mem::transmute(address) };
-            let result = unsafe { function($hmon, $pscale) };
-            unsafe { __yapfast_win7_scale_FreeLibrary(module); }
             result
         }
     );
