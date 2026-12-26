@@ -50,7 +50,7 @@ workspace = true
 default = ["desktop", "discord", "windows-toast"]
 matrix = ["yapfast-core/matrix", "yapfast-iced?/matrix"]
 # Build a Windows 7-compatible desktop: omit WinRT toast notifications.
-win7-compat = ["yapfast-core/win7-compat", "dep:windows-link", "windows-link/win7-compat", "dep:windows-targets", "windows-targets/win7-compat"]
+win7-compat = ["yapfast-core/win7-compat", "yapfast-iced?/win7-compat", "dep:windows-link", "windows-link/win7-compat", "dep:windows-targets", "windows-targets/win7-compat"]
 # Windows 8+ toast notifications, kept out of the Windows 7 build.
 windows-toast = ["dep:windows"]
 # yapfast-core/default too, though it adds only discord: --workspace selects
