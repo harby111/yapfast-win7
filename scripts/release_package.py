@@ -90,9 +90,9 @@ def check_windows_executable(executable, arch):
                     [objdump, "-p", str(shim)], text=True, timeout=30
                 )
                 required = set(
-                    re.findall(r"\\bGet[A-Za-z0-9_]+\\b", " ".join(symbols))
+                    re.findall(r"\bGet[A-Za-z0-9_]+\b", " ".join(symbols))
                 )
-                exported = set(re.findall(r"\\bGet[A-Za-z0-9_]+\\b", shim_info))
+                exported = set(re.findall(r"\bGet[A-Za-z0-9_]+\b", shim_info))
                 missing = sorted(required - exported)
                 has_imports = any(
                     line.strip().startswith("DLL Name:")
