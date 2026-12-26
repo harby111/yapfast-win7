@@ -265,7 +265,9 @@ def main():
     # Only the packages this flavour's features build.
     build_features = list(flavour["features"])
     if "win7" in target:
-        build_features.extend(["--features", "win7-compat"])
+        # Match scripts/build-windows-win7: WinRT toast notifications are
+        # deliberately excluded from Windows 7 packages.
+        build_features = ["--no-default-features", "--features", "desktop,discord,win7-compat"]
     metadata = json.loads(
         subprocess.check_output(
             [

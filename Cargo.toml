@@ -9,7 +9,7 @@ license = "GPL-3.0-or-later"
 [workspace]
 members = ["crates/yapfast-core", "crates/yapfast-discord", "crates/yapfast-iced", "crates/yapfast-iced-kit", "testing/hosts"]
 default-members = ["."]
-exclude = ["vendor/matrix-rtc-livekit", "vendor/webrtc-sys", "vendor/davey", "vendor/deep_filter", "vendor/x264-src", "vendor/ffmpeg-src", "vendor/smithay-clipboard"]
+exclude = ["vendor/matrix-rtc-livekit", "vendor/webrtc-sys", "vendor/davey", "vendor/deep_filter", "vendor/x264-src", "vendor/ffmpeg-src", "vendor/smithay-clipboard", "vendor/windows-core"]
 resolver = "3"
 
 # Lints beyond Clippy's defaults, for every crate in the workspace. scripts/check
@@ -158,6 +158,7 @@ url = "2"
 
 # Cargo does not inherit the SDK's patches through a git dependency.
 [patch.crates-io]
+windows-core = { path = "vendor/windows-core" }
 webrtc-sys = { path = "vendor/webrtc-sys" }
 davey = { path = "vendor/davey" }
 tungstenite = { path = "vendor/tungstenite" }
