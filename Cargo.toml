@@ -47,10 +47,12 @@ workspace = true
 [features]
 # The release's features: the window, with Discord. Matrix is optional beside
 # it; scripts/check --matrix checks the builds with Matrix.
-default = ["desktop", "discord"]
+default = ["desktop", "discord", "windows-toast"]
 matrix = ["yapfast-core/matrix", "yapfast-iced?/matrix"]
 # Build a Windows 7-compatible desktop: omit WinRT toast notifications.
-win7-compat = []
+win7-compat = ["yapfast-core/win7-compat"]
+# Windows 8+ toast notifications, kept out of the Windows 7 build.
+windows-toast = ["dep:windows"]
 # yapfast-core/default too, though it adds only discord: --workspace selects
 # yapfast-core with its default features, and without them here a plain
 # cargo build would have a feature set of its own and compile yapfast-core,
@@ -61,7 +63,7 @@ discord = ["yapfast-core/discord", "yapfast-core/default"]
 # links, starting at sign-in, updates, the icon, pasted and copied pictures
 # and keybinds. Without it the program has only the commands that need no
 # window.
-desktop = ["discord", "dep:yapfast-iced", "dep:raw-window-handle", "dep:resvg", "dep:ksni", "dep:zbus", "dep:windows-sys", "dep:windows", "dep:reqwest", "dep:rustls", "dep:sha2", "dep:minisign-verify", "dep:wayland-client", "dep:wayland-backend", "dep:wayland-protocols", "dep:arboard", "dep:image", "dep:tempfile", "dep:wl-clipboard-rs", "dep:smithay-clipboard", "dep:x11rb", "dep:futures-util", "dep:winit"]
+desktop = ["discord", "dep:yapfast-iced", "dep:raw-window-handle", "dep:resvg", "dep:ksni", "dep:zbus", "dep:windows-sys", "dep:reqwest", "dep:rustls", "dep:sha2", "dep:minisign-verify", "dep:wayland-client", "dep:wayland-backend", "dep:wayland-protocols", "dep:arboard", "dep:image", "dep:tempfile", "dep:wl-clipboard-rs", "dep:smithay-clipboard", "dep:x11rb", "dep:futures-util", "dep:winit"]
 
 [dependencies]
 anyhow.workspace = true
