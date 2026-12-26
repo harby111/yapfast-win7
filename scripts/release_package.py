@@ -3,6 +3,7 @@ source snapshot each release carries, and the dependencies' licenses and
 notices each package holds."""
 
 import hashlib
+import os
 import shutil
 import struct
 import subprocess
