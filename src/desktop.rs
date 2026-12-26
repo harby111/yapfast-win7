@@ -300,11 +300,11 @@ impl yapfast_iced::Desktop for Shell {
                 ) -> windows_sys::core::HRESULT;
 
                 let monitor = MonitorFromWindow(handle.hwnd.get() as _, MONITOR_DEFAULTTONEAREST);
-                let shcore = LoadLibraryA(b"shcore.dll\\0".as_ptr());
+                let shcore = LoadLibraryA(b"shcore.dll\0".as_ptr());
                 if shcore.is_null() {
                     return None;
                 }
-                let Some(function) = GetProcAddress(shcore, b"GetDpiForMonitor\\0".as_ptr()) else {
+                let Some(function) = GetProcAddress(shcore, b"GetDpiForMonitor\0".as_ptr()) else {
                     return None;
                 };
                 let get_dpi: GetDpiForMonitorFn = std::mem::transmute(function);
