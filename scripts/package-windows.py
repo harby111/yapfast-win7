@@ -339,7 +339,7 @@ def main():
             "--renderer gpu picks one for one start.\n\n"
         )
         (package / "README.txt").write_text(
-            f"Yapfast{edition} for Windows 10/11 ({arch})\n\n"
+            f"Yapfast{edition} for {("Windows 7 or later" if "win7" in target else "Windows 10/11")} ({arch})\n\n"
             "1. Extract the entire ZIP to a folder.\n"
             "2. Double-click yapfast.exe.\n"
             + first_steps
@@ -395,7 +395,7 @@ def main():
         (package / "BUILD.json").write_text(json.dumps(build, indent=2) + "\n", encoding="utf-8")
         zip_directory(package, archive_path)
         installer_path = None
-        if arch == "x64" and not args.no_installer:
+        if arch == "x64" and "win7" not in target and not args.no_installer:
             installer_path = compile_installer(package, version, args.flavour, output.resolve())
     artifacts = [archive_path, source_path, *([installer_path] if installer_path else [])]
     hashes = update_checksums(output, artifacts)
