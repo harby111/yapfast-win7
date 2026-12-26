@@ -7,6 +7,25 @@ use crate::graphics::{self, Shell, Viewport};
 use crate::settings::{self, Settings};
 use crate::{Engine, Renderer};
 
+fn compatible_backends(requested: wgpu::Backends) -> wgpu::Backends {
+    #[cfg(feature = "win7-compat")]
+    {
+        // WGPU's DX12 backend requires Windows 10. Windows 7 can use its
+        // Vulkan driver or its native OpenGL driver instead.
+        let supported = wgpu::Backends::VULKAN | wgpu::Backends::GL;
+        let selected = requested & supported;
+        if selected.is_empty() {
+            supported
+        } else {
+            selected
+        }
+    }
+    #[cfg(not(feature = "win7-compat"))]
+    {
+        requested
+    }
+}
+
 /// A window graphics backend for iced powered by `wgpu`.
 pub struct Compositor {
     instance: wgpu::Instance,
@@ -287,8 +306,14 @@ impl graphics::Compositor for Compositor {
             None | Some("wgpu") => {
                 let mut settings = Settings::from(settings);
 
-                if let Some(backends) = wgpu::Backends::from_env() {
-                    settings.backends = backends;
+                let requested_backends =
+                    wgpu::Backends::from_env().unwrap_or(settings.backends);
+                settings.backends = compatible_backends(requested_backends);
+                if settings.backends != requested_backends {
+                    log::info!(
+                        "Restricted GPU backends from {requested_backends:?} to {:?} for Windows 7 compatibility",
+                        settings.backends
+                    );
                 }
 
                 if let Some(present_mode) = settings::present_mode_from_env() {
@@ -386,5 +411,26 @@ impl graphics::Compositor for Compositor {
         background_color: Color,
     ) -> Vec<u8> {
         renderer.screenshot(viewport, background_color)
+    }
+}
+
+#[cfg(all(test, feature = "win7-compat"))]
+mod win7_tests {
+    use super::compatible_backends;
+
+    #[test]
+    fn windows_7_uses_only_vulkan_and_opengl() {
+        let supported = wgpu::Backends::VULKAN | wgpu::Backends::GL;
+        assert_eq!(compatible_backends(wgpu::Backends::all()), supported);
+    }
+
+    #[test]
+    fn windows_7_ignores_dx12_only_backend_requests() {
+        let supported = wgpu::Backends::VULKAN | wgpu::Backends::GL;
+        assert_eq!(compatible_backends(wgpu::Backends::DX12), supported);
+        assert_eq!(
+            compatible_backends(wgpu::Backends::DX12 | wgpu::Backends::VULKAN),
+            wgpu::Backends::VULKAN
+        );
     }
 }
