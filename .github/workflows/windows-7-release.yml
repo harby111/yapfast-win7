@@ -1,0 +1,113 @@
+name: Windows 7 release
+
+# This workflow is deliberately manual: it builds the current main branch and
+# publishes only the portable Windows 7 application ZIP as a GitHub Release.
+on:
+  workflow_dispatch:
+    inputs:
+      release_notes:
+        description: Optional additional notes for this release
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: windows-7-release
+  cancel-in-progress: false
+
+jobs:
+  build-and-release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-26.04
+    env:
+      CARGO_BUILD_JOBS: 2
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
+        with:
+          github_access_token: ${{ github.token }}
+
+      - name: Cache Cargo and Windows SDK downloads
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cache/cargo-xwin
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+          key: win7-cargo-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml', 'nix/flake.lock') }}
+          restore-keys: |
+            win7-cargo-
+
+      - name: Install nightly Rust standard-library source
+        run: |
+          nix develop path:./nix#windows --command rustup toolchain install nightly --profile minimal --component rust-src
+
+      - name: Build the Windows 7 x64 executable
+        run: |
+          nix develop path:./nix#windows --command bash scripts/build-windows-win7
+
+      - name: Validate the application package and prepare release metadata
+        id: package
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          packages=(target/dist/win7/*-windows-x64.zip)
+          if [[ "${#packages[@]}" -ne 1 ]]; then
+            echo "Expected exactly one Windows 7 application ZIP, found ${#packages[@]}." >&2
+            printf '%s\n' "${packages[@]}" >&2
+            exit 1
+          fi
+
+          version="$(sed -n 's/^version = "\([^"]*\)"/\1/p' Cargo.toml | head -n 1)"
+          if [[ -z "$version" ]]; then
+            echo "Could not read the Yapfast version from Cargo.toml." >&2
+            exit 1
+          fi
+
+          package="${packages[0]}"
+          sha256="$(sha256sum "$package" | cut -d ' ' -f 1)"
+          tag="win7-v${version}-build-${GITHUB_RUN_NUMBER}"
+          title="Yapfast ${version} for Windows 7 x64 (build #${GITHUB_RUN_NUMBER})"
+
+          echo "package=$package" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "sha256=$sha256" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "title=$title" >> "$GITHUB_OUTPUT"
+
+      - name: Publish the Windows 7 package to GitHub Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PACKAGE: ${{ steps.package.outputs.package }}
+          VERSION: ${{ steps.package.outputs.version }}
+          SHA256: ${{ steps.package.outputs.sha256 }}
+          TAG: ${{ steps.package.outputs.tag }}
+          TITLE: ${{ steps.package.outputs.title }}
+          EXTRA_NOTES: ${{ inputs.release_notes }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          notes="Portable Windows 7 x64 build of Yapfast ${VERSION}.
+
+          Extract the downloaded ZIP and keep yapfast.exe and yapfast-shcore.dll in the same folder.
+
+          SHA-256: ${SHA256}
+          Source commit: ${GITHUB_SHA}"
+          if [[ -n "${EXTRA_NOTES}" ]]; then
+            notes="${EXTRA_NOTES}
+
+          ${notes}"
+          fi
+
+          gh release create "${TAG}" "${PACKAGE}" \
+            --repo "${GITHUB_REPOSITORY}" \
+            --target "${GITHUB_SHA}" \
+            --title "${TITLE}" \
+            --notes "${notes}"
