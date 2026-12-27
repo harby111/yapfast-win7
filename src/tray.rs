@@ -30,13 +30,15 @@ pub fn take_activation_token() -> Option<String> {
 /// What the tray asks for, or says, handed to the [`Chosen`] the tray was
 /// started with, from the tray's own thread or window procedure: each window
 /// toolkit takes it onto its event loop.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Choice {
     Open,
     Disconnect,
     CheckForUpdates,
     Restart,
     Quit,
+    /// A Windows 7 notification balloon was clicked.
+    OpenNotification(String),
     /// A tray came or went, which decides what closing the window does.
     Available,
 }
@@ -122,6 +124,29 @@ pub(crate) fn taskbar_badge(size: u32, count: u8) -> Option<crate::icon::Rgba> {
     let svg = svg.replacen("</mask>", &format!(r##"{badge} stroke="#000" stroke-width="6"/></mask>"##), 1)
         .replacen("</svg>", &format!(r##"{badge} fill="#d12c43"/><path transform="translate({x} 18) scale(1.18)" d="{digit}{plus}" fill="none" stroke="#fff" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/></svg>"##), 1);
     crate::icon::rasterize(svg.as_bytes(), size)
+}
+
+/// Writes Unicode text into a fixed-size Win32 buffer without splitting
+/// UTF-16 surrogate pairs or leaving stale text after a shorter update.
+#[cfg(any(all(windows, feature = "win7-compat"), test))]
+fn write_wide<const N: usize>(buffer: &mut [u16; N], text: &str) {
+    buffer.fill(0);
+    let mut length = 0;
+    for character in text.chars().filter(|character| !character.is_control()) {
+        let mut encoded = [0; 2];
+        let encoded = character.encode_utf16(&mut encoded);
+        if length + encoded.len() >= N {
+            break;
+        }
+        buffer[length..length + encoded.len()].copy_from_slice(encoded);
+        length += encoded.len();
+    }
+}
+
+/// Shows a classic Windows 7 notification balloon using Yapfast's tray icon.
+#[cfg(all(windows, feature = "win7-compat"))]
+pub(crate) fn show_balloon(title: String, body: String, room: String) -> bool {
+    windows::show_balloon(title, body, room)
 }
 
 #[cfg(target_os = "linux")]
@@ -333,6 +358,8 @@ mod linux {
 #[cfg(windows)]
 mod windows {
     use std::cell::{Cell, RefCell};
+    #[cfg(feature = "win7-compat")]
+    use std::{collections::VecDeque, sync::Mutex};
 
     use windows_sys::{
         Win32::{
@@ -357,11 +384,19 @@ mod windows {
         w,
     };
 
+    #[cfg(feature = "win7-compat")]
+    use windows_sys::Win32::UI::Shell::{
+        NIF_INFO, NIIF_INFO, NIIF_NOSOUND, NIN_BALLOONHIDE, NIN_BALLOONSHOW,
+        NIN_BALLOONTIMEOUT, NIN_BALLOONUSERCLICK,
+    };
+
     use super::{Artwork, Choice, Shown};
     use crate::icon::NativeIcon;
 
     /// The message the icon sends the hidden window with what happened to it.
     const ICON_MESSAGE: u32 = WM_APP + 1;
+    #[cfg(feature = "win7-compat")]
+    const BALLOON_MESSAGE: u32 = WM_APP + 2;
     /// Keyboard selection, which the shell sends as `NIN_SELECT` and `NIN_KEYSELECT`.
     const NIN_SELECT: u32 = WM_USER;
     const NIN_KEYSELECT: u32 = WM_USER + 1;
@@ -386,7 +421,32 @@ mod windows {
         icons: [NativeIcon; 2],
         shown: Shown,
         chosen: super::Chosen,
+        #[cfg(feature = "win7-compat")]
+        /// Room IDs in the order Explorer will display queued balloons.
+        queued_balloons: VecDeque<String>,
+        #[cfg(feature = "win7-compat")]
+        /// The room ID for the balloon currently visible.
+        active_balloon: Option<String>,
     }
+
+    #[cfg(feature = "win7-compat")]
+    struct Balloon {
+        title: String,
+        body: String,
+        room: String,
+    }
+
+    #[cfg(feature = "win7-compat")]
+    struct BalloonBridge {
+        window: Option<usize>,
+        pending: VecDeque<Balloon>,
+    }
+
+    #[cfg(feature = "win7-compat")]
+    static BALLOON_BRIDGE: Mutex<BalloonBridge> = Mutex::new(BalloonBridge {
+        window: None,
+        pending: VecDeque::new(),
+    });
 
     pub struct Tray {
         window: HWND,
@@ -450,7 +510,19 @@ mod windows {
                     icons,
                     shown: Shown::default(),
                     chosen,
+                    #[cfg(feature = "win7-compat")]
+                    queued_balloons: VecDeque::new(),
+                    #[cfg(feature = "win7-compat")]
+                    active_balloon: None,
                 }));
+                #[cfg(feature = "win7-compat")]
+                {
+                    let mut bridge = BALLOON_BRIDGE
+                        .lock()
+                        .unwrap_or_else(std::sync::PoisonError::into_inner);
+                    bridge.window = added.then_some(window as usize);
+                    bridge.pending.clear();
+                }
                 Some(Self { window })
             }
         }
@@ -490,11 +562,66 @@ mod windows {
 
     impl Drop for Tray {
         fn drop(&mut self) {
+            #[cfg(feature = "win7-compat")]
+            {
+                let mut bridge = BALLOON_BRIDGE
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner);
+                if bridge.window == Some(self.window as usize) {
+                    bridge.window = None;
+                    bridge.pending.clear();
+                }
+            }
             if let Some(icon) = ICON.take() {
                 notify(NIM_DELETE, &icon.data);
             }
             // SAFETY: the window is this tray's, on this thread.
             unsafe { DestroyWindow(self.window) };
+        }
+    }
+
+    /// Enqueues an alert from the notification worker and wakes the tray's UI thread.
+    #[cfg(feature = "win7-compat")]
+    pub(super) fn show_balloon(title: String, body: String, room: String) -> bool {
+        let mut bridge = BALLOON_BRIDGE
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let Some(window) = bridge.window else {
+            return false;
+        };
+        bridge.pending.push_back(Balloon { title, body, room });
+        // SAFETY: the window remains valid while the bridge lock is held.
+        let posted = unsafe { PostMessageW(window as HWND, BALLOON_MESSAGE, 0, 0) };
+        if posted == 0 {
+            bridge.pending.pop_back();
+            return false;
+        }
+        true
+    }
+
+    /// Calls Shell_NotifyIcon on the UI thread, which owns the tray's hidden window.
+    #[cfg(feature = "win7-compat")]
+    fn display_balloon(balloon: Balloon) {
+        let data = ICON.with_borrow(|icon| {
+            let icon = icon.as_ref().filter(|icon| icon.added)?;
+            let mut data = icon.data;
+            data.uFlags = NIF_INFO;
+            data.dwInfoFlags = NIIF_INFO | NIIF_NOSOUND;
+            super::write_wide(&mut data.szInfo, &balloon.body);
+            super::write_wide(&mut data.szInfoTitle, &balloon.title);
+            Some(data)
+        });
+        let Some(data) = data else {
+            return;
+        };
+        if notify(NIM_MODIFY, &data) {
+            ICON.with_borrow_mut(|icon| {
+                if let Some(icon) = icon {
+                    icon.queued_balloons.push_back(balloon.room);
+                }
+            });
+        } else {
+            tracing::warn!("could not show a Windows notification balloon");
         }
     }
 
@@ -520,23 +647,72 @@ mod windows {
         wparam: WPARAM,
         lparam: LPARAM,
     ) -> LRESULT {
+        #[cfg(feature = "win7-compat")]
+        if message == BALLOON_MESSAGE {
+            let balloon = BALLOON_BRIDGE
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .pending
+                .pop_front();
+            if let Some(balloon) = balloon {
+                display_balloon(balloon);
+            }
+            return 0;
+        }
         if message == ICON_MESSAGE {
             match lparam as u32 {
                 WM_LBUTTONUP | NIN_SELECT | NIN_KEYSELECT => choose(Choice::Open),
                 WM_RBUTTONUP | WM_CONTEXTMENU => menu(window),
+                #[cfg(feature = "win7-compat")]
+                NIN_BALLOONSHOW => {
+                    ICON.with_borrow_mut(|icon| {
+                        if let Some(icon) = icon {
+                            icon.active_balloon = icon.queued_balloons.pop_front();
+                        }
+                    });
+                }
+                #[cfg(feature = "win7-compat")]
+                NIN_BALLOONUSERCLICK => {
+                    let room = ICON.with_borrow_mut(|icon| {
+                        icon.as_mut().and_then(|icon| icon.active_balloon.take())
+                    });
+                    if let Some(room) = room {
+                        choose(Choice::OpenNotification(room));
+                    }
+                }
+                #[cfg(feature = "win7-compat")]
+                NIN_BALLOONTIMEOUT | NIN_BALLOONHIDE => {
+                    ICON.with_borrow_mut(|icon| {
+                        if let Some(icon) = icon {
+                            icon.active_balloon = None;
+                        }
+                    });
+                }
                 _ => {}
             }
             return 0;
         }
         // Explorer started again, with an empty notification area.
         if message == TASKBAR_CREATED.get() && message != 0 {
-            if let Some(data) = ICON.with_borrow(|icon| icon.as_ref().map(|icon| icon.data)) {
-                let added = notify(NIM_ADD, &data);
-                ICON.with_borrow_mut(|icon| {
-                    if let Some(icon) = icon {
-                        icon.added = added;
+            let data = ICON.with_borrow(|icon| icon.as_ref().map(|icon| icon.data));
+            let added = data.is_some_and(|data| notify(NIM_ADD, &data));
+            ICON.with_borrow_mut(|icon| {
+                if let Some(icon) = icon {
+                    icon.added = added;
+                    #[cfg(feature = "win7-compat")]
+                    {
+                        icon.queued_balloons.clear();
+                        icon.active_balloon = None;
                     }
-                });
+                }
+            });
+            #[cfg(feature = "win7-compat")]
+            {
+                let mut bridge = BALLOON_BRIDGE
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner);
+                bridge.window = added.then_some(window as usize);
+                bridge.pending.clear();
             }
             choose(Choice::Available);
             return 0;
@@ -633,6 +809,13 @@ mod none {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn notification_text_is_bounded_and_keeps_surrogate_pairs_intact() {
+        let mut buffer = [0u16; 5];
+        super::write_wide(&mut buffer, "A😀BC");
+        assert_eq!(buffer, [b'A' as u16, 0xD83D, 0xDE00, b'B' as u16, 0]);
+    }
+
     #[test]
     fn the_logo_is_marigold_and_unread_adds_a_red_dot() {
         let plain = super::Artwork::Default.tray(32, false).unwrap();

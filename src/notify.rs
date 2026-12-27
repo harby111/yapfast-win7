@@ -1,6 +1,6 @@
-//! Desktop notifications. On Linux they go to the freedesktop notification service,
-//! which GNOME, KDE and the other desktops run; on Windows they're toasts, which stay
-//! in the notification center. Clicking one opens its conversation.
+//! Desktop notifications. Linux uses the freedesktop notification service;
+//! Windows 8+ uses WinRT toasts, and the Windows 7 build uses tray balloons.
+//! Clicking one opens its conversation.
 
 use std::path::Path;
 
@@ -10,7 +10,7 @@ use yapfast_core::chat::Alert;
 #[derive(Clone, Copy)]
 pub struct Style {
     /// Say what the message says, rather than only who wrote.
-    #[cfg_attr(not(any(target_os = "linux", all(windows, feature = "windows-toast", not(feature = "win7-compat")))), allow(dead_code))]
+    #[cfg_attr(not(any(target_os = "linux", all(windows, feature = "windows-toast", not(feature = "win7-compat")), all(windows, feature = "win7-compat"))), allow(dead_code))]
     pub text: bool,
 }
 
@@ -21,7 +21,7 @@ pub type Opened = std::sync::Arc<dyn Fn(String) + Send + Sync>;
 /// Shows notifications from a thread of its own, so a slow notification service never
 /// holds up the window.
 pub struct Notifier {
-    #[cfg(any(target_os = "linux", all(windows, feature = "windows-toast", not(feature = "win7-compat"))))]
+    #[cfg(any(target_os = "linux", all(windows, feature = "windows-toast", not(feature = "win7-compat")), all(windows, feature = "win7-compat")))]
     requests: std::sync::mpsc::Sender<(Alert, Style)>,
 }
 
@@ -30,13 +30,15 @@ impl Notifier {
     /// notification someone clicked. Windows keeps the pictures a notification
     /// shows under `root`.
     pub fn start(opened: Opened, root: &Path) -> Self {
-        #[cfg(any(target_os = "linux", all(windows, feature = "windows-toast", not(feature = "win7-compat"))))]
+        #[cfg(any(target_os = "linux", all(windows, feature = "windows-toast", not(feature = "win7-compat")), all(windows, feature = "win7-compat")))]
         {
             let (requests, alerts) = std::sync::mpsc::channel();
             #[cfg(target_os = "linux")]
             let _ = root;
-            #[cfg(windows)]
+            #[cfg(all(windows, feature = "windows-toast", not(feature = "win7-compat")))]
             let root = root.to_owned();
+            #[cfg(all(windows, feature = "win7-compat"))]
+            let _ = (opened, root);
             let started = std::thread::Builder::new()
                 .name("yapfast-notify".into())
                 .spawn(move || {
@@ -44,13 +46,15 @@ impl Notifier {
                     linux::run(alerts, opened);
                     #[cfg(all(windows, feature = "windows-toast", not(feature = "win7-compat")))]
                     windows::run(alerts, opened, &root);
+                    #[cfg(all(windows, feature = "win7-compat"))]
+                    windows_legacy::run(alerts);
                 });
             if let Err(error) = started {
                 tracing::warn!(%error, "could not start desktop notifications");
             }
             Self { requests }
         }
-        #[cfg(not(any(target_os = "linux", all(windows, feature = "windows-toast", not(feature = "win7-compat")))))]
+        #[cfg(not(any(target_os = "linux", all(windows, feature = "windows-toast", not(feature = "win7-compat")), all(windows, feature = "win7-compat"))))]
         {
             let _ = (opened, root);
             Self {}
@@ -58,16 +62,16 @@ impl Notifier {
     }
 
     pub fn show(&self, alert: Alert, style: Style) {
-        #[cfg(any(target_os = "linux", all(windows, feature = "windows-toast", not(feature = "win7-compat"))))]
+        #[cfg(any(target_os = "linux", all(windows, feature = "windows-toast", not(feature = "win7-compat")), all(windows, feature = "win7-compat")))]
         let _ = self.requests.send((alert, style));
-        #[cfg(not(any(target_os = "linux", all(windows, feature = "windows-toast", not(feature = "win7-compat")))))]
+        #[cfg(not(any(target_os = "linux", all(windows, feature = "windows-toast", not(feature = "win7-compat")), all(windows, feature = "win7-compat"))))]
         let _ = (alert, style);
     }
 }
 
 /// The body of a notification: the message, or for privacy only that there is one.
 /// A call's says only that it's ringing.
-#[cfg_attr(not(any(target_os = "linux", all(windows, feature = "windows-toast", not(feature = "win7-compat")))), allow(dead_code))]
+#[cfg_attr(not(any(target_os = "linux", all(windows, feature = "windows-toast", not(feature = "win7-compat")), all(windows, feature = "win7-compat"))), allow(dead_code))]
 fn body(alert: &Alert, style: Style) -> String {
     if style.text || alert.call {
         alert.body.clone()
@@ -413,6 +417,27 @@ mod windows {
             picture.height,
             image::ExtendedColorType::Rgba8,
         )
+    }
+}
+
+
+/// Windows 7 has no WinRT toast service. Use the classic notification-area
+/// balloon attached to Yapfast's existing tray icon instead.
+#[cfg(all(windows, feature = "win7-compat"))]
+mod windows_legacy {
+    use std::sync::mpsc::Receiver;
+
+    use yapfast_core::chat::Alert;
+
+    use super::Style;
+
+    pub fn run(alerts: Receiver<(Alert, Style)>) {
+        for (alert, style) in alerts {
+            let body = super::body(&alert, style);
+            if !crate::tray::show_balloon(alert.title.clone(), body, alert.room.clone()) {
+                tracing::debug!("the Windows notification area is not available for a balloon");
+            }
+        }
     }
 }
 

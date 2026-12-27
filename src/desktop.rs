@@ -188,14 +188,16 @@ impl yapfast_iced::Desktop for Shell {
     ) -> Option<Box<dyn yapfast_iced::Tray>> {
         let artwork = Artwork::load(root, source, choice);
         let chosen = Arc::new(move |choice| {
-            tell(Heard::Tray(match choice {
-                crate::tray::Choice::Open => TrayChoice::Open,
-                crate::tray::Choice::Disconnect => TrayChoice::Disconnect,
-                crate::tray::Choice::CheckForUpdates => TrayChoice::CheckForUpdates,
-                crate::tray::Choice::Restart => TrayChoice::Restart,
-                crate::tray::Choice::Quit => TrayChoice::Quit,
-                crate::tray::Choice::Available => TrayChoice::Available,
-            }));
+            let heard = match choice {
+                crate::tray::Choice::OpenNotification(room) => Heard::Opened(room),
+                crate::tray::Choice::Open => Heard::Tray(TrayChoice::Open),
+                crate::tray::Choice::Disconnect => Heard::Tray(TrayChoice::Disconnect),
+                crate::tray::Choice::CheckForUpdates => Heard::Tray(TrayChoice::CheckForUpdates),
+                crate::tray::Choice::Restart => Heard::Tray(TrayChoice::Restart),
+                crate::tray::Choice::Quit => Heard::Tray(TrayChoice::Quit),
+                crate::tray::Choice::Available => Heard::Tray(TrayChoice::Available),
+            };
+            tell(heard);
         });
         let tray = crate::tray::Tray::start(chosen, &artwork)?;
         Some(Box::new(Tray(tray)))

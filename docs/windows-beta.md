@@ -229,30 +229,27 @@ Windows a click anywhere else closes it.
 
 ## Notifications on Windows
 
-Desktop notifications are WinRT toasts, shown from a thread of their own
-(`src/notify.rs`). Windows shows a toast only from an app ID it knows. Setting
-one on the process would also have to go on the Start menu shortcut, or the
-taskbar would group the window apart from it, and a portable copy has no
-shortcut. So each start registers `io.github.yapfast.Yapfast` under
-`HKCU\Software\Classes\AppUserModelId` instead, with Yapfast's name and the
-256-pixel picture from its icon, written to `notifications\icon.png` in the
-data folder; uninstalling removes the key. Each toast's author picture goes in
-`notifications\0.png` to `19.png`, in turn. Toasts are silent, since Yapfast
-plays its own sounds.
+Windows 8 and later use WinRT toasts, shown from a thread of their own
+(`src/notify.rs`). They use Yapfast's registered app ID and icon; clicking a
+toast while Yapfast runs opens its conversation through the toast's
+`Activated` event. Yapfast does not register a COM activator, so clicking one
+after it has quit does not start it. Toasts are silent because Yapfast plays
+its own sounds.
 
-Clicking a toast while Yapfast runs opens its conversation, through the toast's
-`Activated` event, for the last 20 shown: as many as the notification center
-keeps of an app's. Yapfast registers no COM activator, so a toast clicked after
-it quit doesn't start it.
+The Windows 7 compatibility build cannot use WinRT toasts. It instead sends
+classic notification-area balloons through Yapfast's existing tray icon using
+`Shell_NotifyIconW`. This does not create a second tray icon or need another
+runtime. The balloon title and message body follow the sender and privacy
+settings already used by Yapfast. Windows queues multiple balloons and sends
+separate callback messages as each appears, times out or is clicked; clicking
+one while Yapfast runs opens the matching conversation. These legacy balloons
+do not include the sender's avatar or modern notification-center history, and
+they remain silent because Yapfast plays its own sounds.
 
-Wine has no toast service: Yapfast logs `starting toasts: 0x80040154` (class
-not registered) as it starts and goes on without notifications. The app ID's
-registry key and `icon.png` are still written, so that much can be checked
-there.
-
-Real Windows needs checking for: a toast's name, icon and picture; a click
-bringing the window forward from behind another and from the tray; Focus
-assist and Do Not Disturb; and Yapfast in Settings > System > Notifications.
+Wine does not provide the Windows notification-area service needed to display
+these balloons. Real Windows 7 testing is still needed for the balloon's
+appearance, queue ordering, notification-area settings, and clicks opening
+the correct conversation.
 
 ## Rebuild from Linux
 
