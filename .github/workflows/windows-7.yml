@@ -1,11 +1,11 @@
 # Experimental build for the Tier 3 Rust target whose Windows baseline is Windows 7.
-# The artifact is a first compile candidate, not yet a verified Windows 7 release.
+# The artifact contains only the portable application ZIP, not the source snapshot.
 name: Windows 7 compatibility
 
 on:
   push:
     branches:
-      - win7-compat
+      - main
   workflow_dispatch:
 
 permissions:
@@ -49,12 +49,11 @@ jobs:
         run: |
           nix develop path:./nix#windows --command bash scripts/build-windows-win7
 
-      - name: Upload experimental Windows 7 package
+      - name: Upload Windows 7 application package
         uses: actions/upload-artifact@v7
         with:
-          name: yapfast-win7-x64-experimental
-          path: |
-            target/dist/win7/*.zip
-            target/dist/win7/SHA256SUMS.txt
+          name: yapfast-win7-x64
+          path: target/dist/win7/*-windows-x64.zip
           if-no-files-found: error
           compression-level: 0
+          retention-days: 30
