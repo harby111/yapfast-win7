@@ -18,11 +18,17 @@ The current tested package is Yapfast 0.5.0 from
 [GitHub Actions build #41](https://github.com/harby111/yapfast-win7/actions/runs/52019118939).
 It started successfully on a Windows 7 x64 PC without VxKex.
 
-To download it, open the
-[Windows 7 compatibility workflow](https://github.com/harby111/yapfast-win7/actions/workflows/445708301),
-choose the newest successful run, and download the
-`yapfast-win7-x64-experimental` artifact. Extract the artifact ZIP, then
-extract `Yapfast-VERSION-windows-x64.zip` from inside it.
+For a temporary CI build, open the
+[Windows 7 compatibility workflow](https://github.com/harby111/yapfast-win7/actions/workflows/windows-7.yml),
+choose the newest successful run, and download the `yapfast-win7-x64`
+artifact. The artifact contains only one inner ZIP: the portable application
+package; the separate source snapshot is not attached.
+
+For a permanent downloadable release, open the
+[Windows 7 release workflow](https://github.com/harby111/yapfast-win7/actions/workflows/windows-7-release.yml),
+select the `main` branch, and click **Run workflow**. It builds the package
+and publishes it to GitHub Releases. This workflow runs only when started
+manually, and each run creates a uniquely tagged release.
 
 Keep `yapfast.exe` and `yapfast-shcore.dll` together in the extracted
 application directory. The local `yapfast-shcore.dll` supplies the two
